@@ -47,7 +47,7 @@ Tú apruebas historias, haces todos los merges en GitHub y pasas a producción.
 2. Clona el repo y ejecuta `pnpm install` en su carpeta.
 3. Copia a mano tus secretos locales (`.dev.vars`, `.env`): no están en git.
 4. Recomendado: en `C:\Users\<tu usuario>\.config\opencode\opencode.jsonc` pon `{ "update": "disable" }` para que opencode no se actualice solo (este ajuste solo funciona ahí).
-5. Abre una terminal en la carpeta del repo, ejecuta `opencode`, pulsa `Ctrl+X` y luego `A`: deben aparecer los seis agentes.
+5. Abre una terminal en la carpeta del repo, ejecuta `opencode`, pulsa `Ctrl+X` y luego `A`: deben salir `orchestrator` y `po`. Pregúntale al orquestador "¿qué subagentes puedes lanzar?": debe nombrar `dev`, `dev-pro`, `reviewer` e `integrator`.
 
 `.factory/state/` empieza vacío en cada PC.
 
