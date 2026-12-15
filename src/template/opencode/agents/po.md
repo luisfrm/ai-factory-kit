@@ -9,7 +9,7 @@ permissions:
   - { action: grep, resource: "*", effect: allow }
   - { action: skill, resource: "*", effect: allow }
   - { action: question, resource: "*", effect: allow }
-  - { action: edit, resource: "*/.factory/state/stories/*", effect: allow }
+  - { action: edit, resource: "*.factory?state?stories?*", effect: allow }
   - { action: shell, resource: "gh issue list *", effect: allow }
   - { action: shell, resource: "gh issue view *", effect: allow }
   - { action: shell, resource: "gh issue create *", effect: allow }
