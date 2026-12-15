@@ -1,0 +1,3 @@
+# AI Factory (local de cada máquina)
+.factory/state/
+.engram/engram.db
