@@ -5,7 +5,7 @@
   "default_agent": "orchestrator",
 
   // Worktrees del modo paralelo (relativo al checkout principal).
-  "worktree": { "directory": "../tucatalogo.worktrees" },
+  "worktree": { "directory": "../{{NAME}}.worktrees" },
 
   // Memoria del proyecto. Solo hace falta el binario `engram` instalado en la PC.
   "mcp": {
@@ -79,6 +79,7 @@
     { "action": "tool.use", "resource": "shell:*winget *", "effect": "deny" },
     { "action": "tool.use", "resource": "shell:*brew upgrade*", "effect": "deny" },
 
+    // >>> stack:cloudflare
     // Producción de Cloudflare: solo el dueño.
     { "action": "tool.use", "resource": "shell:*wrangler deploy*", "effect": "deny" },
     { "action": "tool.use", "resource": "shell:*wrangler versions upload*", "effect": "deny" },
@@ -95,5 +96,6 @@
     { "action": "tool.use", "resource": "edit:*.dev.vars.example", "effect": "allow" },
     { "action": "tool.use", "resource": "shell:*.dev.vars*", "effect": "deny" },
     { "action": "tool.use", "resource": "shell:*.dev.vars.example*", "effect": "allow" },
+    // <<< stack:cloudflare
   ]
 }

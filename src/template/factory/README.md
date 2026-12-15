@@ -1,6 +1,6 @@
 # AI Factory en este repositorio
 
-Este repo trae su propia fábrica de agentes para opencode V2. Todo está en el repo: si lo clonas en otra PC, la fábrica viene con él. No hay scripts de instalación: son archivos que se copian.
+Este repo trae su propia fábrica de agentes para opencode V2. Todo está en el repo: si lo clonas en otra PC, la fábrica viene con él. Se instaló y se actualiza con `install.mjs` del kit `ai-factory-kit`; la versión y las opciones están en `.factory/kit.json`.
 
 ## Qué hay y dónde
 
@@ -15,7 +15,7 @@ Este repo trae su propia fábrica de agentes para opencode V2. Todo está en el 
 | `.factory/profile.md` | Ramas, comandos, rutas de riesgo y recursos compartidos de este proyecto | Sí |
 | `.factory/bin/main-only.mjs` | Guardia: los scripts pesados fallan dentro de un worktree | No |
 | `.factory/DRILL.md` | Simulacro para comprobar que todo funciona | No |
-| `.factory/VERSION` | Versión de la fábrica | No |
+| `.factory/kit.json` | Versión del kit y opciones de instalación | No |
 | `.factory/state/` | Sesiones, encargos, informes, revisiones de ESTA máquina | No se sube a git |
 | `.engram/config.json` | Nombre del proyecto en la memoria (Engram) | No |
 
@@ -59,23 +59,20 @@ En la terminal, dentro de la carpeta del repo:
 
 ## Actualizar la fábrica
 
-Cuando tengas una versión nueva del paquete de la fábrica, copia y reemplaza en este repo SOLO:
-- `.opencode/agents/`, `.opencode/commands/`, `.opencode/skills/ai-factory/`
-- `.factory/bin/`, `.factory/README.md`, `.factory/DRILL.md`, `.factory/VERSION`
+Con el kit (`ai-factory-kit`), desde cualquier carpeta:
 
-No reemplaces `opencode.jsonc`, `AGENTS.md` ni `.factory/profile.md`: son tuyos. Si la versión nueva cambia algo de `opencode.jsonc`, sus notas te dirán qué añadir.
+```bash
+node <ruta-del-kit>/install.mjs <ruta-de-este-proyecto> --update
+```
+
+Reemplaza solo lo que es del kit: agentes, comandos, skill, `.factory/README.md`, `.factory/DRILL.md`, la guardia y el bloque de la fábrica en `AGENTS.md`. Usa las mismas opciones de la instalación (están en `.factory/kit.json`). Para cambiar el modelo de los agentes: `--update --model proveedor/modelo`.
+
+No toca `opencode.jsonc`, `.factory/profile.md`, `.factory/state/` ni tus reglas de `AGENTS.md`.
 
 ## Llevar la fábrica a otro proyecto
 
-Este repo ya contiene todo. Copia desde aquí a la raíz del otro proyecto:
+```bash
+node <ruta-del-kit>/install.mjs <ruta-del-otro-proyecto> --stack cloudflare --model proveedor/modelo --move-legacy
+```
 
-| Copia | Después, en el otro proyecto |
-|---|---|
-| `.opencode/agents/`, `.opencode/commands/`, `.opencode/skills/ai-factory/` | Nada |
-| `.factory/bin/`, `.factory/README.md`, `.factory/DRILL.md`, `.factory/VERSION` | Nada |
-| `.factory/profile.md` | Rellénalo con los datos del otro proyecto |
-| `opencode.jsonc` | Cambia `worktree.directory` al nombre del otro proyecto. Quita el bloque de Cloudflare si no aplica |
-| `.engram/config.json` | Cambia `project_name` |
-| El bloque `<!-- ai-factory:start -->` … `<!-- ai-factory:end -->` de `AGENTS.md` | Pégalo al final del `AGENTS.md` del otro proyecto |
-
-Y en el otro proyecto, igual que aquí: las dos líneas de `.gitignore`, la guardia en los scripts pesados de `package.json` y el simulacro (`.factory/DRILL.md`).
+Quita `--stack cloudflare` si ese proyecto no usa Cloudflare. Los detalles están en el README del kit.
