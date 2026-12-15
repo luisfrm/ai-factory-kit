@@ -10,8 +10,7 @@
 //                    --deploy cloudflare --pm pnpm --e2e playwright --monorepo yes
 //                    --model opencode-go/deepseek-v4.1-flash#high
 //
-// Actualizar (reemplaza solo lo del kit; reutiliza las respuestas guardadas en .factory/kit.json
-// y conserva el `model:` que tenga cada agente; --model lo cambia en todos):
+// Actualizar (reemplaza solo lo del kit; reutiliza las respuestas guardadas en .factory/kit.json):
 //   node install.mjs <ruta> --update [--model otro/modelo]
 //
 // Opciones:  --frontend next,react-router,none   --backend hono,nest,express,none
@@ -70,7 +69,7 @@ function parseArgs(argv) {
 }
 function usage() {
   const src = fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n");
-  console.log(src.slice(1, 24).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
+  console.log(src.slice(1, 22).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
 }
 function parseChoice(key, raw) {
   const c = CHOICES[key];
@@ -118,7 +117,7 @@ function detect() {
   const backend = [has("hono") && "hono", has("@nestjs/core") && "nest", has("express") && "express"].filter(Boolean);
   const db = [anyFile(/^wrangler\.(jsonc?|toml)$/) && (has("drizzle-orm") || has("@cloudflare/d1")) && "d1", has("@neondatabase/serverless") && "neon"].filter(Boolean);
   const deploy = [(has("wrangler") || anyFile(/^wrangler\.(jsonc?|toml)$/)) && "cloudflare", (exists("vercel.json") || exists(".vercel")) && "vercel",
-  exists("railway.json") && "railway", exists("fly.toml") && "fly", exists("Dockerfile") && "docker"].filter(Boolean);
+    exists("railway.json") && "railway", exists("fly.toml") && "fly", exists("Dockerfile") && "docker"].filter(Boolean);
   return {
     frontend: frontend.length ? frontend : ["none"],
     backend: backend.length ? backend : ["none"],
@@ -173,17 +172,15 @@ async function ask() {
     console.log(`${c.label}${c.multi ? " (puedes elegir varios)" : ""}:`);
     keys.forEach((k, i) => console.log(`  ${i + 1}. ${c.options[k]}`));
     const defNums = (Array.isArray(def) ? def : [def]).map((d) => keys.indexOf(d) + 1).join(",");
-    for (; ;) {
+    for (;;) {
       const raw = await prompt(`> [${defNums}] `);
-      if (!raw) { answers[key] = def; console.log(`  → ${label(key, def)}`); break; }
-      const tokens = raw.split(/[\s,;]+/).filter(Boolean);
-      if (tokens.some((t) => !/^\d+$/.test(t))) { console.log("  Escribe solo números, separados por comas (ej. 1,2)."); continue; }
-      const vals = tokens.map((t) => keys[Number(t) - 1]);
+      if (!raw) { answers[key] = def; break; }
+      const nums = raw.split(",").map((s) => parseInt(s.trim(), 10));
+      const vals = nums.map((n) => keys[n - 1]);
       if (vals.some((v) => !v)) { console.log("  Número no válido, prueba otra vez."); continue; }
       if (!c.multi && vals.length > 1) { console.log("  Aquí solo se elige uno."); continue; }
       if (c.multi && vals.length > 1 && vals.includes("none")) { console.log("  'Ninguno' no se combina con otros."); continue; }
       answers[key] = c.multi ? [...new Set(vals)] : vals[0];
-      console.log(`  → ${label(key, answers[key])}`);
       break;
     }
     console.log("");
@@ -347,21 +344,8 @@ const render = makeRender(answers);
 
 console.log(`\nCopiando...\n`);
 if (!UPDATE && doMove) moveLegacy();
-const keptModels = {};
 for (const f of walk(path.join(TPL, "opencode"))) {
-  const dst = path.join(ROOT, ".opencode", path.relative(path.join(TPL, "opencode"), f));
-  let content = render(fs.readFileSync(f, "utf8"));
-  // Agentes: se conserva el `model:` que ya tenga cada uno en el proyecto, salvo que pases --model.
-  const isAgent = path.basename(path.dirname(f)) === "agents" && f.endsWith(".md");
-  if (isAgent && args.values.model === undefined && fs.existsSync(dst)) {
-    const cur = fs.readFileSync(dst, "utf8").match(/^model:\s*(\S.*?)\s*$/m);
-    if (cur) {
-      const line = `model: ${cur[1]}`;
-      content = /^model:.*$/m.test(content) ? content.replace(/^model:.*$/m, line) : content.replace(/^(mode:.*)$/m, `$1\n${line}`);
-      keptModels[path.basename(f, ".md")] = cur[1];
-    }
-  }
-  placeKit(dst, content);
+  placeKit(path.join(ROOT, ".opencode", path.relative(path.join(TPL, "opencode"), f)), render(fs.readFileSync(f, "utf8")));
 }
 for (const f of ["README.md", "DRILL.md"]) placeKit(path.join(ROOT, ".factory", f), render(fs.readFileSync(path.join(TPL, "factory", f), "utf8")));
 placeKit(path.join(ROOT, ".factory", "bin", "main-only.mjs"), fs.readFileSync(path.join(TPL, "factory", "bin", "main-only.mjs"), "utf8"));
@@ -380,7 +364,7 @@ if (!UPDATE) {
   if (left.length) say("!", `Siguen agentes que no son de la fábrica (opencode los carga): ${left.join(", ")}`);
 }
 
-write(kitJsonPath, JSON.stringify({ version: VERSION, ...answers, ...(Object.keys(keptModels).length ? { agentModels: keptModels } : {}) }, null, 2) + "\n");
+write(kitJsonPath, JSON.stringify({ version: VERSION, ...answers }, null, 2) + "\n");
 say("~", `.factory/kit.json (versión ${VERSION} y tus respuestas)`);
 
 console.log("\nLeyenda: + creado · ~ actualizado · = sin cambios · > movido · ! revisar");

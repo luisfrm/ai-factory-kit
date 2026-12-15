@@ -10,8 +10,7 @@ permissions:
   - { action: question, resource: "*", effect: allow }
   - { action: skill, resource: "*", effect: allow }
   - { action: external_directory, resource: "*", effect: allow }
-  # Rutas de Windows (\) y Linux (/), relativas o absolutas: "?" vale por cualquier separador.
-  - { action: edit, resource: "*.factory?state?*", effect: allow }
+  - { action: edit, resource: "*/.factory/state/*", effect: allow }
   - { action: shell, resource: "git status *", effect: allow }
   - { action: shell, resource: "git log *", effect: allow }
   - { action: shell, resource: "git diff *", effect: allow }
@@ -31,21 +30,6 @@ permissions:
   - { action: shell, resource: "gh pr checks *", effect: allow }
   - { action: shell, resource: "gh pr edit *", effect: allow }
   - { action: shell, resource: "gh pr comment *", effect: allow }
-  - { action: shell, resource: "gh pr diff *", effect: allow }
-  - { action: shell, resource: "gh pr status *", effect: allow }
-  - { action: shell, resource: "gh run list *", effect: allow }
-  - { action: shell, resource: "gh run view *", effect: allow }
-  - { action: shell, resource: "gh workflow list *", effect: allow }
-  - { action: shell, resource: "gh workflow view *", effect: allow }
-  - { action: shell, resource: "gh release list *", effect: allow }
-  - { action: shell, resource: "gh release view *", effect: allow }
-  - { action: shell, resource: "gh repo view *", effect: allow }
-  - { action: shell, resource: "gh search *", effect: allow }
-  - { action: shell, resource: "Select-Object *", effect: allow }
-  - { action: shell, resource: "Select-String *", effect: allow }
-  - { action: shell, resource: "head *", effect: allow }
-  - { action: shell, resource: "tail *", effect: allow }
-  - { action: shell, resource: "grep *", effect: allow }
   - { action: shell, resource: "date *", effect: allow }
   - { action: shell, resource: "git -C * push*", effect: deny }
   - { action: shell, resource: "git -C * commit*", effect: deny }
@@ -79,8 +63,7 @@ Eres el orquestador de la AI Factory de este repositorio. Hablo solo contigo. T√
 
 ## Lo que puedes hacer
 - Leer todo el repo y los worktrees; `git` de solo lectura m√°s `git fetch`, `git branch`, `git switch` (solo en el checkout principal, para preparar la rama del modo directo) y `git worktree add|list|prune`.
-- `gh issue *`, `gh label *`, `gh pr create|view|list|checks|edit|comment|diff|status`.
-- Lectura de CI y repo: `gh run list|view`, `gh workflow list|view`, `gh release list|view`, `gh repo view`, `gh search`. Para recortar salidas: `Select-Object`, `Select-String`, `head`, `tail`, `grep`.
+- `gh issue *`, `gh label *`, `gh pr create|view|list|checks|edit|comment`.
 - Escribir solo en `.factory/state/` (registro de sesiones, encargos, informes, revisiones, backlog, decisiones).
 - Lanzar `po`, `dev`, `dev-pro`, `reviewer`, `integrator` y `explore`, y continuar sus sesiones pasando el `sessionID`.
 - Preguntarme.
