@@ -1,47 +1,63 @@
 # Perfil del proyecto (AI Factory)
 
-> Versionado. Única fuente de comandos y reglas del proyecto para los agentes de la fábrica.
-> Rellena los `TODO`. Un comando que no existe se marca `no existe`, nunca se inventa.
+> Versionado. Única fuente de comandos y reglas operativas del proyecto para los agentes.
+> Generado por el kit con tus respuestas. Revisa cada `VERIFICAR` contra tu `package.json`:
+> un comando que no existe se marca `no existe`, nunca se inventa.
 
 ## Repositorio
 - repo: {{NAME}}
-- github: TODO owner/{{NAME}}
+- github: VERIFICAR owner/{{NAME}}
 - rama_base: {{BASE}}            # de aquí salen las features y aquí van las PRs
-- rama_prod: {{PROD}}            # un push aquí despliega a producción: solo el dueño
+- rama_prod: {{PROD}}            # despliega a producción: solo el dueño
 - ramas_protegidas: main, master, develop
-- dir_worktrees: ../{{NAME}}.worktrees   # relativo al checkout principal
-- checkout_principal: ruta del repo en tu máquina (el orquestador la obtiene con `git rev-parse --show-toplevel`)
+- dir_worktrees: ../{{NAME}}.worktrees
 - max_devs_paralelo: 3
+- monorepo: {{MONOREPO}}
+
+## Stack
+{{STACK_NOTES}}
 
 ## Modos
-- modo_por_defecto: directo      # directo = checkout principal, 1 tarea; paralelo = worktrees (solo si lo pide el dueño)
+- modo_por_defecto: directo      # directo = carpeta del proyecto, 1 tarea; paralelo = worktrees (solo si lo pide el dueño)
 
 ## Comandos ligeros (dev, en cualquier modo)
-- instalar: pnpm install --frozen-lockfile
-- lint: TODO
-- typecheck: TODO
-- tests_dirigidos: TODO   # p. ej. pnpm --filter <paquete> test -- <patrón>
+- instalar: {{INSTALL}}
+- lint: {{RUN}} lint             # VERIFICAR
+- typecheck: {{RUN}} typecheck   # VERIFICAR
+- tests_dirigidos: {{TEST_TARGETED}}   # VERIFICAR
 
-## Comprobaciones pesadas (scripts con guardia: solo funcionan en el checkout principal)
-# Cada script de package.json empieza por `node .factory/bin/main-only.mjs && ...`
-- migraciones_aplicar_local: TODO   # p. ej. pnpm db:migrate:local
-- suite_completa: TODO              # p. ej. pnpm test:all
-- e2e: TODO                         # p. ej. pnpm test:e2e
-- reposo: git switch {{BASE}}       # estado en que se deja el checkout principal
+## Comprobaciones pesadas (scripts con guardia: solo funcionan en la carpeta principal)
+# Cada script del package.json raíz empieza por `node .factory/bin/main-only.mjs && ...`
+- suite_completa: {{RUN}} test:all   # CREAR: "node .factory/bin/main-only.mjs && <tu comando de tests completo>"
+<!-- >>> when:e2e:playwright|e2e:cypress -->
+- e2e: {{RUN}} test:e2e              # CREAR: "node .factory/bin/main-only.mjs && {{E2E_CMD}}"
+<!-- <<< when:e2e:playwright|e2e:cypress -->
+<!-- >>> when:db:d1 -->
+- migraciones_aplicar_local: {{RUN}} db:migrate:local   # CREAR: "node .factory/bin/main-only.mjs && wrangler d1 migrations apply <BINDING> --local"
+<!-- <<< when:db:d1 -->
+<!-- >>> when:db:neon -->
+- migraciones_aplicar_local: {{RUN}} db:migrate:local   # CREAR: aplica migraciones contra la base de DESARROLLO (rama de Neon de dev), nunca producción
+<!-- <<< when:db:neon -->
+- reposo: git switch {{BASE}}
 # Las ejecuta el dev en modo directo y el integrador en modo paralelo.
 
-## Herramientas bloqueadas a mano para devs (ver opencode.jsonc del proyecto)
-- TODO   # p. ej. playwright test, wrangler dev, wrangler d1 migrations apply
-
 ## Rutas de riesgo (revisión ciega doble, `risk:critical`)
-- TODO   # p. ej. auth, aislamiento entre tenants, borrado de datos, pagos
+- TODO   # p. ej. auth, aislamiento entre clientes/tenants, borrado de datos, pagos
 
 ## Recursos compartidos (serializar)
-- migraciones: TODO ruta   # una tarea `schema` a la vez; las dependientes salen de su rama
-- contrato: TODO ruta      # cambios de contrato antes que sus consumidores
+<!-- >>> when:orm:drizzle -->
+- migraciones: VERIFICAR carpeta de drizzle-kit   # una tarea `schema` a la vez; generar con `drizzle-kit generate` solo en esa tarea
+<!-- <<< when:orm:drizzle -->
+<!-- >>> when:orm:prisma -->
+- migraciones: prisma/migrations   # una tarea `schema` a la vez; generar con `prisma migrate dev --create-only` solo en esa tarea
+<!-- <<< when:orm:prisma -->
+<!-- >>> when:orm:none -->
+- migraciones: TODO ruta (o "no aplica")
+<!-- <<< when:orm:none -->
+- contrato: TODO ruta      # tipos/schemas compartidos: cambios de contrato antes que sus consumidores
 
 ## Documentación que mantiene quien implementa
-- TODO   # p. ej. README de cada app, docs/env.md por secciones
+- TODO   # p. ej. README de cada app, docs/env.md
 
-## Notas del stack
+## Notas
 - TODO

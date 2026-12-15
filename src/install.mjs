@@ -1,249 +1,383 @@
 #!/usr/bin/env node
 // AI Factory - instala o actualiza la fábrica dentro de un proyecto.
-// Funciona igual en Windows, Linux y macOS. Solo copia archivos: no ejecuta git ni nada más.
+// Igual en Windows, Linux y macOS. Solo copia archivos: no ejecuta git ni nada más.
 //
-// Instalar:
-//   node install.mjs <ruta-del-proyecto> [--stack cloudflare] [--model proveedor/modelo]
-//                    [--name nombre] [--base develop] [--prod main] [--move-legacy]
-// Actualizar (reemplaza solo lo que es del kit; recuerda las opciones de la instalación):
-//   node install.mjs <ruta-del-proyecto> --update [--model proveedor/modelo]
+// Instalar (te pregunta el stack; propone lo que detecta en tu package.json):
+//   node install.mjs <ruta-del-proyecto>
 //
-// Opciones:
-//   --stack cloudflare   añade políticas y bloqueos de Cloudflare (wrangler, .dev.vars, d1)
-//   --model X            modelo para los 6 agentes (p. ej. opencode-go/deepseek-v4.1-flash#high).
-//                        Sin --model, los agentes usan el modelo por defecto de opencode.
-//   --name X             nombre del proyecto (memoria de Engram y carpeta de worktrees).
-//                        Por defecto: el nombre de la carpeta del proyecto.
-//   --base X             rama a la que van las PRs (por defecto: develop)
-//   --prod X             rama que despliega a producción (por defecto: main)
-//   --move-legacy        mueve agentes antiguos de .opencode/ a .opencode/_legacy-agents/
-//   --update             actualiza una fábrica ya instalada
+// Sin preguntas (todo por opciones; lo que falte se toma de lo detectado):
+//   node install.mjs <ruta> --yes --frontend react-router --backend hono --db d1 --orm drizzle
+//                    --deploy cloudflare --pm pnpm --e2e playwright --monorepo yes
+//                    --model opencode-go/deepseek-v4.1-flash#high
+//
+// Actualizar (reemplaza solo lo del kit; reutiliza las respuestas guardadas en .factory/kit.json):
+//   node install.mjs <ruta> --update [--model otro/modelo]
+//
+// Opciones:  --frontend next,react-router,none   --backend hono,nest,express,none
+//            --db d1,neon,none   --orm drizzle,prisma,none   --e2e playwright,cypress,none
+//            --deploy cloudflare,vercel,railway,fly,docker,none   --pm pnpm,npm,yarn,bun
+//            --monorepo yes,no   --model X   --name X   --base X   --prod X
+//            --move-legacy   --yes   --update   --help
 
 import fs from "node:fs";
 import path from "node:path";
+import readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
 const KIT = path.dirname(fileURLToPath(import.meta.url));
 const TPL = path.join(KIT, "template");
 const VERSION = fs.readFileSync(path.join(KIT, "VERSION"), "utf8").trim();
-const STACKS = ["cloudflare"];
 const FACTORY_AGENTS = ["po", "orchestrator", "dev", "dev-pro", "reviewer", "integrator"];
 
+// ---------- catálogo de preguntas ----------
+const CHOICES = {
+  frontend: { multi: true, label: "Frontend", options: { next: "Next.js 16", "react-router": "React Router v8", none: "Ninguno" } },
+  backend: { multi: true, label: "Backend", options: { hono: "Hono", nest: "NestJS", express: "Express", none: "Ninguno" } },
+  db: { multi: true, label: "Base de datos", options: { d1: "Cloudflare D1", neon: "Neon (Postgres)", none: "Ninguna" } },
+  orm: { multi: false, label: "ORM / migraciones", options: { drizzle: "Drizzle", prisma: "Prisma", none: "Ninguno" } },
+  deploy: { multi: true, label: "Despliegue", options: { cloudflare: "Cloudflare Workers", vercel: "Vercel", railway: "Railway", fly: "Fly.io", docker: "Docker / VPS (ssh)", none: "Ninguno / otro" } },
+  pm: { multi: false, label: "Gestor de paquetes", options: { pnpm: "pnpm", npm: "npm", yarn: "yarn", bun: "bun" } },
+  e2e: { multi: false, label: "Tests end-to-end", options: { playwright: "Playwright", cypress: "Cypress", none: "Ninguno" } },
+  monorepo: { multi: false, label: "¿Es un monorepo?", options: { yes: "Sí", no: "No" } },
+};
+const PM = {
+  pnpm: { install: "pnpm install --frozen-lockfile", run: "pnpm", mono: "pnpm --filter <paquete> test -- <patrón>", single: "pnpm test -- <patrón>" },
+  npm: { install: "npm ci", run: "npm run", mono: "npm test -w <paquete> -- <patrón>", single: "npm test -- <patrón>" },
+  yarn: { install: "yarn install --frozen-lockfile", run: "yarn", mono: "yarn workspace <paquete> test <patrón>", single: "yarn test <patrón>" },
+  bun: { install: "bun install --frozen-lockfile", run: "bun run", mono: "bun --filter <paquete> test <patrón>", single: "bun test <patrón>" },
+};
+const E2E_CMD = { playwright: "playwright test", cypress: "cypress run", none: "" };
+
 // ---------- argumentos ----------
+function fail(msg) { console.error(`\nERROR: ${msg}\n`); process.exit(1); }
 function parseArgs(argv) {
-  const opts = { flags: {} };
+  const o = { flags: {}, values: {} };
+  const valued = ["frontend", "backend", "db", "orm", "deploy", "pm", "e2e", "monorepo", "model", "name", "base", "prod", "stack"];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--update" || a === "--move-legacy" || a === "--help" || a === "-h") opts.flags[a.replace(/^-+/, "")] = true;
-    else if (["--stack", "--model", "--name", "--base", "--prod"].includes(a)) {
+    const key = a.replace(/^--/, "");
+    if (["--update", "--move-legacy", "--yes", "--help", "-h"].includes(a)) o.flags[key.replace(/^-/, "")] = true;
+    else if (a.startsWith("--") && valued.includes(key)) {
       const v = argv[++i];
-      if (!v || v.startsWith("--")) fail(`Falta el valor de ${a}`);
-      opts[a.slice(2)] = v;
-    } else if (a.startsWith("--")) fail(`Opción desconocida: ${a}`);
-    else if (!opts.project) opts.project = a;
+      if (v === undefined || v.startsWith("--")) fail(`Falta el valor de ${a}`);
+      o.values[key] = v;
+    } else if (a.startsWith("-")) fail(`Opción desconocida: ${a}`);
+    else if (!o.project) o.project = a;
     else fail(`Argumento de más: ${a}`);
   }
-  return opts;
+  return o;
 }
-function fail(msg) { console.error(`\nERROR: ${msg}\n`); process.exit(1); }
 function usage() {
-  const head = fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 22).map((l) => l.replace(/^\/\/ ?/, ""));
-  console.log(head.join("\n"));
+  const src = fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n");
+  console.log(src.slice(1, 22).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
+}
+function parseChoice(key, raw) {
+  const c = CHOICES[key];
+  const vals = String(raw).split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  for (const v of vals) if (!(v in c.options)) fail(`Valor no válido para --${key}: "${v}". Opciones: ${Object.keys(c.options).join(", ")}`);
+  if (!c.multi && vals.length !== 1) fail(`--${key} admite un solo valor`);
+  if (c.multi && vals.length > 1 && vals.includes("none")) fail(`--${key}: "none" no se combina con otros valores`);
+  return c.multi ? vals : vals[0];
 }
 
-const opts = parseArgs(process.argv.slice(2));
-if (opts.flags.help || opts.flags.h || !opts.project) { usage(); process.exit(opts.project ? 0 : 1); }
+const args = parseArgs(process.argv.slice(2));
+if (args.flags.help || args.flags.h || !args.project) { usage(); process.exit(args.project ? 0 : 1); }
 
-const ROOT = path.resolve(opts.project);
+const ROOT = path.resolve(args.project);
 if (!fs.existsSync(ROOT) || !fs.statSync(ROOT).isDirectory()) fail(`No existe la carpeta del proyecto: ${ROOT}`);
-const UPDATE = !!opts.flags.update;
+const UPDATE = !!args.flags.update;
 const kitJsonPath = path.join(ROOT, ".factory", "kit.json");
-const previous = fs.existsSync(kitJsonPath) ? JSON.parse(fs.readFileSync(kitJsonPath, "utf8")) : null;
-if (UPDATE && !previous) fail(`No encuentro ${kitJsonPath}. ¿La fábrica está instalada en esa carpeta? Instálala primero (sin --update).`);
+let previous = fs.existsSync(kitJsonPath) ? JSON.parse(fs.readFileSync(kitJsonPath, "utf8")) : null;
+if (UPDATE && !previous) fail(`No encuentro ${kitJsonPath}. Instala primero (sin --update).`);
+if (previous && previous.stack && !previous.deploy) { // kit.json de versiones anteriores
+  previous = { ...previous, deploy: previous.stack === "cloudflare" ? ["cloudflare"] : ["none"], db: previous.stack === "cloudflare" ? ["d1"] : ["none"] };
+}
 
-const cfg = {
-  name: opts.name ?? previous?.name ?? path.basename(ROOT),
-  stack: opts.stack ?? previous?.stack ?? "",
-  model: opts.model ?? previous?.model ?? "",
-  base: opts.base ?? previous?.base ?? "develop",
-  prod: opts.prod ?? previous?.prod ?? "main",
-};
-if (cfg.stack && !STACKS.includes(cfg.stack)) fail(`--stack desconocido: ${cfg.stack}. Disponibles: ${STACKS.join(", ")}`);
-
-// ---------- utilidades ----------
-const log = [];
-const say = (sym, msg) => { log.push(`  ${sym} ${msg}`); console.log(`  ${sym} ${msg}`); };
-const rel = (p) => path.relative(ROOT, p) || ".";
-
-function render(text) {
-  let out = text
-    .replaceAll("{{NAME}}", cfg.name)
-    .replaceAll("{{BASE}}", cfg.base)
-    .replaceAll("{{PROD}}", cfg.prod);
-  out = cfg.model ? out.replaceAll("{{MODEL}}", cfg.model) : out.replace(/^model: \{\{MODEL\}\}\r?\n/gm, "");
-  // Bloques de stack: se conservan si coinciden con --stack; las líneas marcadoras se quitan siempre.
-  const lines = out.split("\n");
-  const kept = [];
-  let skip = null;
-  for (const line of lines) {
-    const start = line.match(/>>> stack:([\w-]+)/);
-    const end = line.match(/<<< stack:([\w-]+)/);
-    if (start) { if (start[1] !== cfg.stack) skip = start[1]; continue; }
-    if (end) { if (skip === end[1]) skip = null; continue; }
-    if (!skip) kept.push(line);
+// ---------- detección ----------
+function readJson(p) { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } }
+function detect() {
+  const pkgs = [];
+  const root = readJson(path.join(ROOT, "package.json"));
+  if (root) pkgs.push(root);
+  for (const dir of ["apps", "packages", "services"]) {
+    const d = path.join(ROOT, dir);
+    if (!fs.existsSync(d)) continue;
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.isDirectory()) { const p = readJson(path.join(d, e.name, "package.json")); if (p) pkgs.push(p); }
+    }
   }
-  return kept.join("\n");
+  const deps = new Set(pkgs.flatMap((p) => Object.keys({ ...p.dependencies, ...p.devDependencies })));
+  const has = (...n) => n.some((x) => deps.has(x));
+  const exists = (f) => fs.existsSync(path.join(ROOT, f));
+  const anyFile = (re) => [ROOT, ...["apps", "packages", "services"].flatMap((d) => {
+    const p = path.join(ROOT, d); return fs.existsSync(p) ? fs.readdirSync(p).map((x) => path.join(p, x)) : [];
+  })].some((d) => { try { return fs.readdirSync(d).some((f) => re.test(f)); } catch { return false; } });
+
+  const frontend = [has("next") && "next", has("react-router", "@react-router/dev") && "react-router"].filter(Boolean);
+  const backend = [has("hono") && "hono", has("@nestjs/core") && "nest", has("express") && "express"].filter(Boolean);
+  const db = [anyFile(/^wrangler\.(jsonc?|toml)$/) && (has("drizzle-orm") || has("@cloudflare/d1")) && "d1", has("@neondatabase/serverless") && "neon"].filter(Boolean);
+  const deploy = [(has("wrangler") || anyFile(/^wrangler\.(jsonc?|toml)$/)) && "cloudflare", (exists("vercel.json") || exists(".vercel")) && "vercel",
+    exists("railway.json") && "railway", exists("fly.toml") && "fly", exists("Dockerfile") && "docker"].filter(Boolean);
+  return {
+    frontend: frontend.length ? frontend : ["none"],
+    backend: backend.length ? backend : ["none"],
+    db: db.length ? db : ["none"],
+    orm: has("drizzle-orm", "drizzle-kit") ? "drizzle" : has("prisma", "@prisma/client") ? "prisma" : "none",
+    deploy: deploy.length ? deploy : ["none"],
+    pm: exists("pnpm-lock.yaml") ? "pnpm" : exists("bun.lockb") || exists("bun.lock") ? "bun" : exists("yarn.lock") ? "yarn" : "npm",
+    e2e: has("@playwright/test", "playwright") ? "playwright" : has("cypress") ? "cypress" : "none",
+    monorepo: exists("pnpm-workspace.yaml") || (root && root.workspaces) ? "yes" : "no",
+    name: path.basename(ROOT), base: "develop", prod: "main", model: "",
+    found: pkgs.length > 0,
+  };
 }
 
-function walk(dir) {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const p = path.join(dir, e.name);
-    return e.isDirectory() ? walk(p) : [p];
-  });
+// ---------- preguntas ----------
+async function ask() {
+  const det = detect();
+  const base = previous ? { ...det, ...previous } : det;
+  const answers = {};
+  const fromFlags = {};
+  for (const k of Object.keys(CHOICES)) if (args.values[k] !== undefined) fromFlags[k] = parseChoice(k, args.values[k]);
+  if (args.values.stack) {
+    if (args.values.stack !== "cloudflare") fail(`--stack desconocido: ${args.values.stack}`);
+    fromFlags.deploy ??= ["cloudflare"]; fromFlags.db ??= ["d1"];
+  }
+  for (const k of ["model", "name", "base", "prod"]) if (args.values[k] !== undefined) fromFlags[k] = args.values[k];
+
+  const interactive = !UPDATE && !args.flags.yes;
+  // Lector de líneas robusto (funciona con teclado y con respuestas por tubería).
+  const queue = [];
+  const waiters = [];
+  let closed = false;
+  let rl = null;
+  if (interactive) {
+    rl = readline.createInterface({ input: process.stdin, terminal: false });
+    rl.on("line", (l) => { const w = waiters.shift(); w ? w(l) : queue.push(l); });
+    rl.on("close", () => { closed = true; while (waiters.length) waiters.shift()(""); });
+    console.log(`Responde con el número (o varios separados por comas). Enter = lo que va entre [corchetes]${det.found ? ", detectado en tu package.json" : ""}.\n`);
+  }
+  const prompt = (q) => {
+    process.stdout.write(q);
+    if (queue.length) { const l = queue.shift(); if (!process.stdin.isTTY) process.stdout.write(l + "\n"); return Promise.resolve(l.trim()); }
+    if (closed) { process.stdout.write("\n"); return Promise.resolve(""); }
+    return new Promise((res) => waiters.push((l) => { if (!process.stdin.isTTY) process.stdout.write(l + "\n"); res(l.trim()); }));
+  };
+
+  for (const [key, c] of Object.entries(CHOICES)) {
+    if (key in fromFlags) { answers[key] = fromFlags[key]; continue; }
+    const def = base[key];
+    if (!interactive) { answers[key] = def; continue; }
+    const keys = Object.keys(c.options);
+    console.log(`${c.label}${c.multi ? " (puedes elegir varios)" : ""}:`);
+    keys.forEach((k, i) => console.log(`  ${i + 1}. ${c.options[k]}`));
+    const defNums = (Array.isArray(def) ? def : [def]).map((d) => keys.indexOf(d) + 1).join(",");
+    for (;;) {
+      const raw = await prompt(`> [${defNums}] `);
+      if (!raw) { answers[key] = def; break; }
+      const nums = raw.split(",").map((s) => parseInt(s.trim(), 10));
+      const vals = nums.map((n) => keys[n - 1]);
+      if (vals.some((v) => !v)) { console.log("  Número no válido, prueba otra vez."); continue; }
+      if (!c.multi && vals.length > 1) { console.log("  Aquí solo se elige uno."); continue; }
+      if (c.multi && vals.length > 1 && vals.includes("none")) { console.log("  'Ninguno' no se combina con otros."); continue; }
+      answers[key] = c.multi ? [...new Set(vals)] : vals[0];
+      break;
+    }
+    console.log("");
+  }
+  const texts = [
+    ["name", "Nombre del proyecto (memoria de Engram y carpeta de worktrees)"],
+    ["model", "Modelo para los agentes (vacío = el de opencode por defecto)"],
+    ["base", "Rama a la que irán las PRs"],
+    ["prod", "Rama que despliega a producción"],
+  ];
+  for (const [key, label] of texts) {
+    if (key in fromFlags) { answers[key] = fromFlags[key]; continue; }
+    const def = base[key] ?? "";
+    if (!interactive) { answers[key] = def; continue; }
+    const raw = await prompt(`${label} [${def}]: `);
+    answers[key] = raw || def;
+  }
+
+  let moveLegacy = !!args.flags["move-legacy"];
+  if (interactive && !moveLegacy && legacyFound().length) {
+    console.log(`\nHay agentes que no son de la fábrica: ${legacyFound().join(", ")}`);
+    const raw = (await prompt("¿Moverlos a .opencode/_legacy-agents/ para que opencode no los cargue? (s/n) [s]: ")).toLowerCase();
+    moveLegacy = raw === "" || raw.startsWith("s") || raw.startsWith("y");
+  }
+
+  if (interactive) {
+    console.log("\nResumen:");
+    console.log(summary(answers).map((l) => "  " + l).join("\n"));
+    const ok = (await prompt("\n¿Instalar con esto? (s/n) [s]: ")).toLowerCase();
+    rl.close(); process.stdin.pause();
+    if (ok && !ok.startsWith("s") && !ok.startsWith("y")) { console.log("Cancelado. No se ha copiado nada."); process.exit(0); }
+  }
+  return { answers, moveLegacy };
 }
 
-function write(dst, content) {
-  fs.mkdirSync(path.dirname(dst), { recursive: true });
-  fs.writeFileSync(dst, content);
+function label(key, v) { return (Array.isArray(v) ? v : [v]).map((x) => CHOICES[key].options[x]).join(", "); }
+function summary(a) {
+  return [
+    `Frontend: ${label("frontend", a.frontend)}`,
+    `Backend: ${label("backend", a.backend)}`,
+    `Base de datos: ${label("db", a.db)}`,
+    `ORM / migraciones: ${label("orm", a.orm)}`,
+    `Despliegue: ${label("deploy", a.deploy)}`,
+    `Gestor de paquetes: ${label("pm", a.pm)}`,
+    `Tests e2e: ${label("e2e", a.e2e)}`,
+    `Monorepo: ${label("monorepo", a.monorepo)}`,
+    `Nombre: ${a.name}   Modelo: ${a.model || "(por defecto)"}   Rama PRs: ${a.base}   Rama producción: ${a.prod}`,
+  ];
 }
 
-// Archivos del kit: en --update se reemplazan; en instalación no pisan uno distinto.
+// ---------- render ----------
+function tagsOf(a) {
+  const t = new Set();
+  for (const k of ["frontend", "backend", "db", "deploy"]) for (const v of a[k]) t.add(`${{ frontend: "fe", backend: "be", db: "db", deploy: "deploy" }[k]}:${v}`);
+  t.add(`orm:${a.orm}`); t.add(`e2e:${a.e2e}`); t.add(`pm:${a.pm}`); t.add(`monorepo:${a.monorepo}`);
+  return t;
+}
+function makeRender(a) {
+  const tags = tagsOf(a);
+  const pm = PM[a.pm];
+  const vars = {
+    NAME: a.name, BASE: a.base, PROD: a.prod, MODEL: a.model,
+    INSTALL: pm.install, RUN: pm.run, TEST_TARGETED: a.monorepo === "yes" ? pm.mono : pm.single,
+    E2E_CMD: E2E_CMD[a.e2e], MONOREPO: a.monorepo === "yes" ? "sí" : "no",
+    STACK_NOTES: summary(a).slice(0, 8).map((l) => `- ${l}`).join("\n"),
+  };
+  return (text) => {
+    let out = a.model ? text : text.replace(/^model: \{\{MODEL\}\}\r?\n/gm, "");
+    for (const [k, v] of Object.entries(vars)) out = out.replaceAll(`{{${k}}}`, v);
+    const kept = [];
+    const stack = [];
+    for (const line of out.split("\n")) {
+      const m = line.match(/(>>>|<<<) when:([\w:|.-]+)/);
+      if (m) {
+        if (m[1] === ">>>") stack.push(m[2].split("|").some((c) => tags.has(c)));
+        else stack.pop();
+        continue;
+      }
+      if (stack.every(Boolean)) kept.push(line);
+    }
+    return kept.join("\n");
+  };
+}
+
+// ---------- archivos ----------
+const rel = (p) => path.relative(ROOT, p) || ".";
+const say = (sym, msg) => console.log(`  ${sym} ${msg}`);
+function walk(dir) { return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)])); }
+function write(dst, content) { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, content); }
 function placeKit(dst, content) {
   const exists = fs.existsSync(dst);
   if (exists && fs.readFileSync(dst, "utf8") === content) return say("=", rel(dst));
-  if (exists && !UPDATE) {
-    write(dst + ".factory", content);
-    return say("!", `${rel(dst)} ya existe y es distinto (¿agente antiguo con el mismo nombre?). Revisa ${rel(dst)}.factory`);
-  }
-  write(dst, content);
-  say(exists ? "~" : "+", rel(dst));
+  if (exists && !UPDATE) { write(dst + ".factory", content); return say("!", `${rel(dst)} ya existe y es distinto. Revisa ${rel(dst)}.factory`); }
+  write(dst, content); say(exists ? "~" : "+", rel(dst));
 }
-
-// Archivos tuyos: nunca se sobrescriben.
 function placeUser(dst, content) {
   if (fs.existsSync(dst)) {
     if (fs.readFileSync(dst, "utf8") === content) return say("=", rel(dst));
     write(dst + ".factory", content);
-    return say("!", `${rel(dst)} ya existe: no lo toco. Si quieres la versión nueva, compárala con ${rel(dst)}.factory`);
+    return say("!", `${rel(dst)} ya existe: no lo toco. Versión nueva para comparar: ${rel(dst)}.factory`);
   }
-  write(dst, content);
-  say("+", rel(dst));
+  write(dst, content); say("+", rel(dst));
 }
-
+function legacyFound() {
+  const oc = path.join(ROOT, ".opencode");
+  const out = [];
+  for (const d of ["agent", "mode", "modes"]) if (fs.existsSync(path.join(oc, d))) out.push(`.opencode/${d}/`);
+  const ag = path.join(oc, "agents");
+  if (fs.existsSync(ag)) for (const f of fs.readdirSync(ag)) if (f.endsWith(".md") && !FACTORY_AGENTS.includes(f.slice(0, -3))) out.push(`.opencode/agents/${f}`);
+  return out;
+}
 function moveLegacy() {
   const oc = path.join(ROOT, ".opencode");
-  if (!fs.existsSync(oc)) return;
   const legacy = path.join(oc, "_legacy-agents");
   const move = (src) => {
     fs.mkdirSync(legacy, { recursive: true });
-    let dst = path.join(legacy, path.basename(src));
-    let n = 1;
+    let dst = path.join(legacy, path.basename(src)); let n = 1;
     while (fs.existsSync(dst)) dst = path.join(legacy, `${path.parse(src).name}-${n++}${path.extname(src)}`);
-    fs.renameSync(src, dst);
-    say(">", `${rel(src)} -> ${rel(dst)}`);
+    fs.renameSync(src, dst); say(">", `${rel(src)} -> ${rel(dst)}`);
   };
   for (const d of ["agent", "mode", "modes"]) {
     const dir = path.join(oc, d);
-    if (fs.existsSync(dir)) {
-      for (const f of fs.readdirSync(dir)) move(path.join(dir, f));
-      fs.rmdirSync(dir);
-    }
+    if (fs.existsSync(dir)) { for (const f of fs.readdirSync(dir)) move(path.join(dir, f)); fs.rmdirSync(dir); }
   }
-  const agents = path.join(oc, "agents");
-  if (fs.existsSync(agents)) {
-    for (const f of fs.readdirSync(agents)) {
-      if (f.endsWith(".md") && !FACTORY_AGENTS.includes(f.slice(0, -3))) move(path.join(agents, f));
-    }
-  }
+  const ag = path.join(oc, "agents");
+  if (fs.existsSync(ag)) for (const f of fs.readdirSync(ag)) if (f.endsWith(".md") && !FACTORY_AGENTS.includes(f.slice(0, -3))) move(path.join(ag, f));
 }
-
-function warnLegacy() {
-  const oc = path.join(ROOT, ".opencode");
-  for (const d of ["agent", "mode", "modes"]) {
-    if (fs.existsSync(path.join(oc, d))) say("!", `Hay agentes antiguos en .opencode/${d} (opencode los sigue cargando). Usa --move-legacy o muévelos a mano.`);
-  }
-  const agents = path.join(oc, "agents");
-  if (fs.existsSync(agents)) {
-    for (const f of fs.readdirSync(agents)) {
-      if (f.endsWith(".md") && !FACTORY_AGENTS.includes(f.slice(0, -3))) say("!", `Agente que no es de la fábrica: .opencode/agents/${f} (usa --move-legacy si es antiguo).`);
-    }
-  }
-}
-
 function agentsBlock() {
   const block = fs.readFileSync(path.join(TPL, "agents-block.md"), "utf8").trimEnd();
   const file = path.join(ROOT, "AGENTS.md");
-  if (!fs.existsSync(file)) { write(file, block + "\n"); return say("+", "AGENTS.md (solo con el bloque de la fábrica; añade arriba las reglas de tu proyecto)"); }
+  if (!fs.existsSync(file)) { write(file, block + "\n"); return say("+", "AGENTS.md (solo el bloque de la fábrica; añade encima las reglas de tu proyecto)"); }
   const cur = fs.readFileSync(file, "utf8");
   const re = /<!-- ai-factory:start -->[\s\S]*?<!-- ai-factory:end -->/;
   if (re.test(cur)) {
     const next = cur.replace(re, block);
     if (next === cur) return say("=", "AGENTS.md (bloque de la fábrica)");
-    fs.writeFileSync(file, next);
-    return say("~", "AGENTS.md (bloque de la fábrica actualizado; el resto no se toca)");
+    fs.writeFileSync(file, next); return say("~", "AGENTS.md (bloque de la fábrica actualizado; lo demás no se toca)");
   }
   fs.writeFileSync(file, cur.trimEnd() + "\n\n" + block + "\n");
   say("+", "AGENTS.md (bloque de la fábrica añadido al final)");
 }
-
 function gitignore() {
   const file = path.join(ROOT, ".gitignore");
   const wanted = fs.readFileSync(path.join(TPL, "gitignore.txt"), "utf8").split(/\r?\n/).filter(Boolean);
   const cur = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
   const have = new Set(cur.split(/\r?\n/).map((l) => l.trim()));
-  const missing = wanted.filter((l) => l.startsWith("#") ? !cur.includes(l) : !have.has(l));
-  if (!missing.some((l) => !l.startsWith("#"))) return say("=", ".gitignore");
-  fs.writeFileSync(file, (cur && !cur.endsWith("\n") ? cur + "\n" : cur) + (cur ? "\n" : "") + missing.join("\n") + "\n");
-  say("+", `.gitignore (${missing.filter((l) => !l.startsWith("#")).join(", ")})`);
+  const missing = wanted.filter((l) => !l.startsWith("#") && !have.has(l));
+  if (!missing.length) return say("=", ".gitignore");
+  const header = cur.includes(wanted[0]) ? "" : wanted[0] + "\n";
+  fs.writeFileSync(file, cur + (cur && !cur.endsWith("\n") ? "\n" : "") + (cur ? "\n" : "") + header + missing.join("\n") + "\n");
+  say("+", `.gitignore (${missing.join(", ")})`);
 }
 
 // ---------- ejecución ----------
-console.log(`\nAI Factory ${VERSION} — ${UPDATE ? "actualizar" : "instalar"} en ${ROOT}`);
-console.log(`  nombre=${cfg.name}  stack=${cfg.stack || "genérico"}  modelo=${cfg.model || "(por defecto de opencode)"}  base=${cfg.base}  prod=${cfg.prod}\n`);
+console.log(`\nAI Factory ${VERSION} — ${UPDATE ? "actualizar" : "instalar"} en ${ROOT}\n`);
 if (!fs.existsSync(path.join(ROOT, "package.json")) && !fs.existsSync(path.join(ROOT, ".git"))) {
-  say("!", "Esta carpeta no tiene package.json ni .git. ¿Seguro que es la raíz del proyecto?");
+  console.log("  ! Esta carpeta no tiene package.json ni .git. ¿Seguro que es la raíz del proyecto?\n");
 }
+const { answers, moveLegacy: doMove } = await ask();
+const render = makeRender(answers);
 
-if (!UPDATE && opts.flags["move-legacy"]) moveLegacy();
-
-// Del kit
+console.log(`\nCopiando...\n`);
+if (!UPDATE && doMove) moveLegacy();
 for (const f of walk(path.join(TPL, "opencode"))) {
   placeKit(path.join(ROOT, ".opencode", path.relative(path.join(TPL, "opencode"), f)), render(fs.readFileSync(f, "utf8")));
 }
-placeKit(path.join(ROOT, ".factory", "README.md"), render(fs.readFileSync(path.join(TPL, "factory", "README.md"), "utf8")));
-placeKit(path.join(ROOT, ".factory", "DRILL.md"), render(fs.readFileSync(path.join(TPL, "factory", "DRILL.md"), "utf8")));
+for (const f of ["README.md", "DRILL.md"]) placeKit(path.join(ROOT, ".factory", f), render(fs.readFileSync(path.join(TPL, "factory", f), "utf8")));
 placeKit(path.join(ROOT, ".factory", "bin", "main-only.mjs"), fs.readFileSync(path.join(TPL, "factory", "bin", "main-only.mjs"), "utf8"));
 agentsBlock();
 
-// Tuyos (solo en instalación)
 if (!UPDATE) {
   placeUser(path.join(ROOT, "opencode.jsonc"), render(fs.readFileSync(path.join(TPL, "opencode.jsonc"), "utf8")));
   placeUser(path.join(ROOT, ".factory", "profile.md"), render(fs.readFileSync(path.join(TPL, "factory", "profile.md"), "utf8")));
-  for (const f of ["sesiones.md", "backlog.md"]) {
-    placeUser(path.join(ROOT, ".factory", "state", f), fs.readFileSync(path.join(TPL, "factory", "state", f), "utf8"));
-  }
+  for (const f of ["sesiones.md", "backlog.md"]) placeUser(path.join(ROOT, ".factory", "state", f), fs.readFileSync(path.join(TPL, "factory", "state", f), "utf8"));
   for (const d of ["dispatch", "reports", "reviews", "stories"]) fs.mkdirSync(path.join(ROOT, ".factory", "state", d), { recursive: true });
   const dec = path.join(ROOT, ".factory", "state", "decisions.jsonl");
   if (!fs.existsSync(dec)) write(dec, "");
-  placeUser(path.join(ROOT, ".engram", "config.json"), JSON.stringify({ project_name: cfg.name }, null, 2) + "\n");
+  placeUser(path.join(ROOT, ".engram", "config.json"), JSON.stringify({ project_name: answers.name }, null, 2) + "\n");
   gitignore();
-  warnLegacy();
+  const left = legacyFound();
+  if (left.length) say("!", `Siguen agentes que no son de la fábrica (opencode los carga): ${left.join(", ")}`);
 }
 
-write(kitJsonPath, JSON.stringify({ version: VERSION, ...cfg }, null, 2) + "\n");
-say("~", `.factory/kit.json (versión ${VERSION} y opciones de esta instalación)`);
+write(kitJsonPath, JSON.stringify({ version: VERSION, ...answers }, null, 2) + "\n");
+say("~", `.factory/kit.json (versión ${VERSION} y tus respuestas)`);
 
 console.log("\nLeyenda: + creado · ~ actualizado · = sin cambios · > movido · ! revisar");
 if (UPDATE) {
   console.log("\nNo se han tocado: opencode.jsonc, .factory/profile.md, .factory/state/ ni tus reglas de AGENTS.md.");
+  console.log("Si cambiaste el stack, el opencode.jsonc nuevo no se aplica solo: compáralo con template/opencode.jsonc del kit.");
 } else {
   console.log(`
 Siguiente:
-  1. Rellena .factory/profile.md (comandos reales de tu package.json).
+  1. Revisa .factory/profile.md: cambia cada VERIFICAR/CREAR/TODO por el dato real.
   2. Escribe las reglas de tu proyecto en AGENTS.md (encima del bloque de la fábrica)
      y, si es un monorepo, un AGENTS.md por app o paquete.
-  3. Opcional: guardia en los scripts pesados del package.json raíz:
-     "test:e2e": "node .factory/bin/main-only.mjs && playwright test"
-  4. Abre opencode en la raíz del proyecto y haz el simulacro: .factory/DRILL.md`);
+  3. Abre opencode en la raíz del proyecto y pregúntale al orquestador:
+     "¿Qué subagentes puedes lanzar?". Después, el simulacro: .factory/DRILL.md`);
 }
 console.log("");

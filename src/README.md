@@ -2,7 +2,7 @@
 
 Instala una fábrica de agentes para opencode V2 dentro de cualquier proyecto: un PO, un orquestador, devs (directo o en paralelo con worktrees), un revisor, un integrador, políticas de seguridad y memoria con Engram.
 
-Un solo script, `install.mjs`, igual para Windows, Linux y macOS. Solo copia archivos al proyecto: no ejecuta git, no hace commits ni cambia de rama. El commit lo haces tú cuando quieras.
+Un solo script, `install.mjs`, igual para Windows, Linux y macOS. Te pregunta el stack del proyecto y adapta las reglas a lo que uses. Solo copia archivos al proyecto: no ejecuta git, no hace commits ni cambia de rama. El commit lo haces tú cuando quieras.
 
 ---
 
@@ -17,31 +17,62 @@ Un solo script, `install.mjs`, igual para Windows, Linux y macOS. Solo copia arc
 
 ## Instalar en un proyecto
 
-Desde cualquier terminal (PowerShell, CMD, Git Bash o Linux). Las rutas son las tuyas:
+Desde cualquier terminal (PowerShell, CMD, Git Bash o Linux), con tus rutas:
 
 ```bash
-node <ruta-del-kit>/install.mjs <ruta-del-proyecto> --stack cloudflare --model opencode-go/deepseek-v4.1-flash#high --move-legacy
+node <ruta-del-kit>/install.mjs <ruta-del-proyecto>
 ```
 
-Ejemplo en Windows (PowerShell):
+Ejemplo en Windows:
 
 ```powershell
-node C:\tools\ai-factory-kit\install.mjs C:\proyectos\mi-proyecto --stack cloudflare --model opencode-go/deepseek-v4.1-flash#high --move-legacy
+node C:\tools\ai-factory-kit\install.mjs C:\proyectos\mi-proyecto
 ```
 
-Si una ruta tiene espacios, ponla entre comillas: `"C:\Mis proyectos\mi-proyecto"`.
+Si una ruta tiene espacios, ponla entre comillas.
 
-### Opciones
+### Las preguntas
 
-| Opción | Para qué | Si no la pones |
+El script lee los `package.json` del proyecto (también los de `apps/`, `packages/` y `services/`) y te propone lo que detecta entre corchetes. Enter acepta la propuesta. Para elegir varios: `1,2`.
+
+| Pregunta | Opciones | Qué cambia |
 |---|---|---|
-| `--stack cloudflare` | Añade las reglas de Cloudflare: prohíbe a los agentes `wrangler deploy`, `--remote`, `wrangler secret`, leer `.dev.vars`; y a los devs, `wrangler dev` y `d1 migrations apply` / `d1 execute` a mano | Solo reglas genéricas (git, secretos `.env`, merges) |
-| `--model X` | Pone ese modelo en los 6 agentes | Los agentes usan el modelo por defecto de opencode |
-| `--name X` | Nombre del proyecto para Engram y para la carpeta de worktrees | El nombre de la carpeta del proyecto |
-| `--base X` | Rama a la que van las PRs | `develop` |
-| `--prod X` | Rama que despliega a producción | `main` |
-| `--move-legacy` | Mueve agentes antiguos de `.opencode/agent/` y `.opencode/agents/` a `.opencode/_legacy-agents/`, donde opencode no los carga | No mueve nada; te avisa si los hay |
-| `--update` | Actualiza una fábrica ya instalada | — |
+| Frontend (varios) | Next.js 16, React Router v8, ninguno | Prohíbe a los devs lanzar a mano su servidor de desarrollo (`next dev`, `react-router dev`) |
+| Backend (varios) | Hono, NestJS, Express, ninguno | Igual (`nest start`, `tsx watch`, `nodemon`) |
+| Base de datos (varios) | Cloudflare D1, Neon, ninguna | D1: los devs no aplican migraciones ni ejecutan SQL a mano, y nadie usa `--remote`. Neon: nadie borra ramas ni proyectos ni imprime credenciales con `neonctl`, y los devs no usan `psql` |
+| ORM / migraciones | Drizzle, Prisma, ninguno | Los devs pueden generar migraciones, pero no aplicarlas (`drizzle-kit push/migrate`, `prisma db push`, `prisma migrate dev` salvo `--create-only`). Nadie hace `prisma migrate deploy` |
+| Despliegue (varios) | Cloudflare, Vercel, Railway, Fly.io, Docker/VPS, ninguno | Prohíbe a todos los agentes desplegar, tocar secretos o variables de la plataforma, y leer sus archivos locales de secretos (`.dev.vars`, `.vercel/`). Docker/VPS: además `ssh`, `scp`, `rsync` y `docker push` |
+| Gestor de paquetes | pnpm, npm, yarn, bun (detecta el lockfile) | Los comandos que aparecen en `.factory/profile.md` |
+| Tests e2e | Playwright, Cypress, ninguno | Los devs no lanzan los e2e a mano: solo con el script del perfil, que lleva la guardia |
+| ¿Monorepo? | sí / no | Formato del comando de tests dirigidos en el perfil |
+| Nombre | (nombre de la carpeta) | Proyecto en Engram y carpeta de worktrees |
+| Modelo | (vacío = el de opencode) | Línea `model:` de los 6 agentes |
+| Rama de PRs / de producción | `develop` / `main` | Perfil y reglas del orquestador |
+
+Si hay agentes antiguos en `.opencode/`, te pregunta si los mueve a `.opencode/_legacy-agents/`. Al final enseña un resumen y pide confirmación. Si dices que no, no copia nada.
+
+### Sin preguntas (por opciones)
+
+```bash
+node install.mjs <ruta> --yes --frontend react-router --backend hono --db d1 --orm drizzle --deploy cloudflare --pm pnpm --e2e playwright --monorepo yes --model opencode-go/deepseek-v4.1-flash#high --move-legacy
+```
+
+Con `--yes`, lo que no indiques se toma de lo detectado. También puedes pasar solo algunas opciones sin `--yes`: esas no se preguntan.
+
+| Opción | Valores |
+|---|---|
+| `--frontend` | `next`, `react-router`, `none` (varios separados por comas) |
+| `--backend` | `hono`, `nest`, `express`, `none` |
+| `--db` | `d1`, `neon`, `none` |
+| `--orm` | `drizzle`, `prisma`, `none` |
+| `--deploy` | `cloudflare`, `vercel`, `railway`, `fly`, `docker`, `none` |
+| `--pm` | `pnpm`, `npm`, `yarn`, `bun` |
+| `--e2e` | `playwright`, `cypress`, `none` |
+| `--monorepo` | `yes`, `no` |
+| `--model`, `--name`, `--base`, `--prod` | texto |
+| `--move-legacy` | mueve agentes antiguos sin preguntar |
+| `--yes` | no pregunta nada |
+| `--update` | actualiza una instalación existente (no pregunta) |
 
 ### Qué deja en el proyecto
 
@@ -99,9 +130,9 @@ Cuando cambies algo en el kit (un agente, la skill…), sube el número de `VERS
 node <ruta-del-kit>/install.mjs <ruta-del-proyecto> --update
 ```
 
-Repite las opciones guardadas en `.factory/kit.json`. Para cambiar el modelo: `--update --model otro/modelo`.
+Reutiliza tus respuestas guardadas en `.factory/kit.json`, sin preguntar. Para cambiar algo, añade la opción: `--update --model otro/modelo` o `--update --e2e cypress`. Con `--update` se regeneran los agentes, pero no tu `opencode.jsonc`: si cambias el despliegue o la base de datos, compara tu `opencode.jsonc` con el de `template/` o reinstala ese archivo a mano.
 
-Proyecto donde copiaste la fábrica a mano (sin `kit.json`): ejecuta una vez la instalación normal, no `--update`, con tus opciones. Lo que ya esté igual sale con `=`. Lo distinto queda como `.factory` para que lo revises.
+Proyecto donde copiaste la fábrica a mano (sin `kit.json`): ejecuta una vez la instalación normal, no `--update`. Lo que ya esté igual sale con `=`. Lo distinto queda como `.factory` para que lo revises.
 
 ---
 
@@ -121,9 +152,9 @@ ai-factory-kit/
 ```
 
 Marcadores en las plantillas:
-- `{{NAME}}`, `{{MODEL}}`, `{{BASE}}`, `{{PROD}}`: se sustituyen por las opciones.
-- `>>> stack:<nombre>` … `<<< stack:<nombre>`: líneas que solo se conservan con `--stack <nombre>`.
+- `{{NAME}}`, `{{MODEL}}`, `{{BASE}}`, `{{PROD}}`, `{{INSTALL}}`, `{{RUN}}`, `{{TEST_TARGETED}}`, `{{E2E_CMD}}`, `{{MONOREPO}}`, `{{STACK_NOTES}}`: se sustituyen con tus respuestas.
+- `>>> when:<etiqueta>` … `<<< when:<etiqueta>`: líneas que solo se conservan si la etiqueta está activa. Etiquetas: `fe:next`, `fe:react-router`, `be:hono`, `be:nest`, `be:express`, `db:d1`, `db:neon`, `orm:drizzle`, `orm:prisma`, `orm:none`, `deploy:cloudflare`, `deploy:vercel`, `deploy:railway`, `deploy:fly`, `deploy:docker`, `e2e:playwright`, `e2e:cypress`, `pm:pnpm`… Varias con `|` significan "cualquiera de ellas": `when:deploy:cloudflare|db:d1`.
 
-Para añadir otro stack (p. ej. `aws`), marca sus bloques en las plantillas con `stack:aws` y añade `"aws"` a la lista `STACKS` de `install.mjs`.
+Para añadir una opción nueva (por ejemplo, base de datos `supabase`): añádela a `CHOICES` en `install.mjs`, marca sus reglas en las plantillas con `when:db:supabase` y, si quieres que se detecte sola, añade su paquete en `detect()`.
 
 Guarda el kit en su propio repositorio: es la fuente de la fábrica para todos tus proyectos.

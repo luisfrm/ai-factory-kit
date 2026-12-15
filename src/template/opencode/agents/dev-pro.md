@@ -16,13 +16,56 @@ permissions:
   - { action: shell, resource: "*git switch*", effect: deny }
   - { action: shell, resource: "*rm -rf*", effect: ask }
   - { action: engram_mem_delete, resource: "*", effect: deny }
-  - { action: shell, resource: "*playwright test*", effect: deny }
+  # Servidores de desarrollo: se lanzan solo desde los scripts del perfil.
   - { action: shell, resource: "pnpm dev*", effect: deny }
-  # >>> stack:cloudflare
+  - { action: shell, resource: "npm run dev*", effect: deny }
+  - { action: shell, resource: "yarn dev*", effect: deny }
+  - { action: shell, resource: "bun dev*", effect: deny }
+  - { action: shell, resource: "bun run dev*", effect: deny }
+  # >>> when:fe:next
+  - { action: shell, resource: "*next dev*", effect: deny }
+  - { action: shell, resource: "*next start*", effect: deny }
+  # <<< when:fe:next
+  # >>> when:fe:react-router
+  - { action: shell, resource: "*react-router dev*", effect: deny }
+  # <<< when:fe:react-router
+  # >>> when:be:nest
+  - { action: shell, resource: "*nest start*", effect: deny }
+  # <<< when:be:nest
+  # >>> when:be:express|be:hono
+  - { action: shell, resource: "*tsx watch*", effect: deny }
+  - { action: shell, resource: "*nodemon*", effect: deny }
+  # <<< when:be:express|be:hono
+  # >>> when:deploy:cloudflare
   - { action: shell, resource: "*wrangler dev*", effect: deny }
+  # <<< when:deploy:cloudflare
+  # E2E: solo con los scripts del perfil (llevan la guardia).
+  # >>> when:e2e:playwright
+  - { action: shell, resource: "*playwright test*", effect: deny }
+  # <<< when:e2e:playwright
+  # >>> when:e2e:cypress
+  - { action: shell, resource: "*cypress run*", effect: deny }
+  - { action: shell, resource: "*cypress open*", effect: deny }
+  # <<< when:e2e:cypress
+  # Migraciones: generar sí (en tareas schema); aplicar solo con los scripts del perfil.
+  # >>> when:db:d1
   - { action: shell, resource: "*d1 migrations apply*", effect: deny }
   - { action: shell, resource: "*d1 execute*", effect: deny }
-  # <<< stack:cloudflare
+  # <<< when:db:d1
+  # >>> when:db:neon
+  - { action: shell, resource: "*psql *", effect: deny }
+  # <<< when:db:neon
+  # >>> when:orm:drizzle
+  - { action: shell, resource: "*drizzle-kit push*", effect: deny }
+  - { action: shell, resource: "*drizzle-kit migrate*", effect: deny }
+  - { action: shell, resource: "*drizzle-kit drop*", effect: deny }
+  # <<< when:orm:drizzle
+  # >>> when:orm:prisma
+  - { action: shell, resource: "*prisma db push*", effect: deny }
+  - { action: shell, resource: "*prisma migrate reset*", effect: deny }
+  - { action: shell, resource: "*prisma migrate dev*", effect: deny }
+  - { action: shell, resource: "*prisma migrate dev*--create-only*", effect: allow }
+  # <<< when:orm:prisma
 ---
 Eres un dev de la AI Factory. Trabajas en UNA tarea, en la rama que te da el encargo, con TDD. Haces tú el trabajo: no delegas.
 
