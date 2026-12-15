@@ -1,0 +1,20 @@
+{
+  "name": "ai-factory-kit",
+  "version": "0.1.0",
+  "description": "ai factory kit to use inside opencode v2",
+  "homepage": "https://github.com/luisfrm/ai-factory-kit#readme",
+  "bugs": {
+    "url": "https://github.com/luisfrm/ai-factory-kit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luisfrm/ai-factory-kit.git"
+  },
+  "license": "ISC",
+  "author": "Luis Rivas",
+  "type": "commonjs",
+  "main": "index.js"
+
+   
+
+}
