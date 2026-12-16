@@ -45,6 +45,8 @@ El script lee los `package.json` del proyecto (también los de `apps/`, `package
 | Gestor de paquetes | pnpm, npm, yarn, bun (detecta el lockfile) | Los comandos que aparecen en `.factory/profile.md` |
 | Tests e2e | Playwright, Cypress, ninguno | Los devs no lanzan los e2e a mano: solo con el script del perfil, que lleva la guardia |
 | ¿Monorepo? | sí / no | Formato del comando de tests dirigidos en el perfil |
+| Entrega por defecto | Una PR por tarea, una sola PR para todo, sin PR | `entrega_por_defecto` en el perfil. Lo que pidas en cada petición manda sobre esto |
+| ¿Confirmar antes de cada PR? | No / Sí | `confirmar_entrega` en el perfil. Con Sí, el orquestador te pregunta antes de crear cada PR |
 | Nombre | (nombre de la carpeta) | Proyecto en Engram y carpeta de worktrees |
 | Modelo | (vacío = el de opencode) | Línea `model:` de los 6 agentes |
 | Rama de PRs / de producción | `develop` / `main` | Perfil y reglas del orquestador |
@@ -69,6 +71,8 @@ Con `--yes`, lo que no indiques se toma de lo detectado. También puedes pasar s
 | `--pm` | `pnpm`, `npm`, `yarn`, `bun` |
 | `--e2e` | `playwright`, `cypress`, `none` |
 | `--monorepo` | `yes`, `no` |
+| `--entrega` | `por-tarea`, `una-pr`, `sin-pr` |
+| `--confirmar` | `si`, `no` |
 | `--model`, `--name`, `--base`, `--prod` | texto |
 | `--move-legacy` | mueve agentes antiguos sin preguntar |
 | `--yes` | no pregunta nada |
@@ -83,7 +87,7 @@ Con `--yes`, lo que no indiques se toma de lo detectado. También puedes pasar s
 ├─ .gitignore                  añade .factory/state/ y .engram/engram.db
 ├─ .opencode/
 │  ├─ agents/                  po, orchestrator, dev, dev-pro, reviewer, integrator    (kit)
-│  ├─ commands/                /story, /feature, /status, /integrate                   (kit)
+│  ├─ commands/                /story, /feature, /status                               (kit)
 │  └─ skills/ai-factory/       proceso y plantillas                                     (kit)
 ├─ .factory/
 │  ├─ README.md, DRILL.md      documentación y simulacro                                (kit)

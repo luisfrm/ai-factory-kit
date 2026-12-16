@@ -10,13 +10,15 @@
 //                    --deploy cloudflare --pm pnpm --e2e playwright --monorepo yes
 //                    --model opencode-go/deepseek-v4.1-flash#high
 //
-// Actualizar (reemplaza solo lo del kit; reutiliza las respuestas guardadas en .factory/kit.json):
+// Actualizar (reemplaza solo lo del kit; reutiliza las respuestas guardadas en .factory/kit.json
+// y conserva el `model:` que tenga cada agente; --model lo cambia en todos):
 //   node install.mjs <ruta> --update [--model otro/modelo]
 //
 // Opciones:  --frontend next,react-router,none   --backend hono,nest,express,none
 //            --db d1,neon,none   --orm drizzle,prisma,none   --e2e playwright,cypress,none
 //            --deploy cloudflare,vercel,railway,fly,docker,none   --pm pnpm,npm,yarn,bun
-//            --monorepo yes,no   --model X   --name X   --base X   --prod X
+//            --monorepo yes,no   --entrega por-tarea,una-pr,sin-pr   --confirmar si,no
+//            --model X   --name X   --base X   --prod X
 //            --move-legacy   --yes   --update   --help
 
 import fs from "node:fs";
@@ -28,6 +30,11 @@ const KIT = path.dirname(fileURLToPath(import.meta.url));
 const TPL = path.join(KIT, "template");
 const VERSION = fs.readFileSync(path.join(KIT, "VERSION"), "utf8").trim();
 const FACTORY_AGENTS = ["po", "orchestrator", "dev", "dev-pro", "reviewer", "integrator"];
+// Archivos del kit que ya no existen en versiones nuevas: se borran del proyecto al instalar o actualizar.
+const OBSOLETE = [
+  ".opencode/skills/ai-factory/references/plantilla-historia.md",
+  ".opencode/commands/integrate.md",
+];
 
 // ---------- catálogo de preguntas ----------
 const CHOICES = {
@@ -39,6 +46,8 @@ const CHOICES = {
   pm: { multi: false, label: "Gestor de paquetes", options: { pnpm: "pnpm", npm: "npm", yarn: "yarn", bun: "bun" } },
   e2e: { multi: false, label: "Tests end-to-end", options: { playwright: "Playwright", cypress: "Cypress", none: "Ninguno" } },
   monorepo: { multi: false, label: "¿Es un monorepo?", options: { yes: "Sí", no: "No" } },
+  entrega: { multi: false, label: "Entrega por defecto de cada tarea", options: { "por-tarea": "Una PR por tarea (la crea su dev)", "una-pr": "Una sola PR para todo el encargo (la crea el orquestador)", "sin-pr": "Sin PR (solo ramas revisadas)" } },
+  confirmar: { multi: false, label: "¿El orquestador te pregunta antes de crear cada PR?", options: { no: "No: entrega en cuanto está revisada y verificada", si: "Sí: me pregunta antes de cada PR" } },
 };
 const PM = {
   pnpm: { install: "pnpm install --frozen-lockfile", run: "pnpm", mono: "pnpm --filter <paquete> test -- <patrón>", single: "pnpm test -- <patrón>" },
@@ -52,7 +61,7 @@ const E2E_CMD = { playwright: "playwright test", cypress: "cypress run", none: "
 function fail(msg) { console.error(`\nERROR: ${msg}\n`); process.exit(1); }
 function parseArgs(argv) {
   const o = { flags: {}, values: {} };
-  const valued = ["frontend", "backend", "db", "orm", "deploy", "pm", "e2e", "monorepo", "model", "name", "base", "prod", "stack"];
+  const valued = ["frontend", "backend", "db", "orm", "deploy", "pm", "e2e", "monorepo", "entrega", "confirmar", "model", "name", "base", "prod", "stack"];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const key = a.replace(/^--/, "");
@@ -69,11 +78,12 @@ function parseArgs(argv) {
 }
 function usage() {
   const src = fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n");
-  console.log(src.slice(1, 22).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
+  const head = []; for (const l of src.slice(1)) { if (!l.startsWith("//")) break; head.push(l.replace(/^\/\/ ?/, "")); }
+  console.log(head.join("\n"));
 }
 function parseChoice(key, raw) {
   const c = CHOICES[key];
-  const vals = String(raw).split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const vals = String(raw).split(",").map((s) => s.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")).filter(Boolean);
   for (const v of vals) if (!(v in c.options)) fail(`Valor no válido para --${key}: "${v}". Opciones: ${Object.keys(c.options).join(", ")}`);
   if (!c.multi && vals.length !== 1) fail(`--${key} admite un solo valor`);
   if (c.multi && vals.length > 1 && vals.includes("none")) fail(`--${key}: "none" no se combina con otros valores`);
@@ -127,6 +137,7 @@ function detect() {
     pm: exists("pnpm-lock.yaml") ? "pnpm" : exists("bun.lockb") || exists("bun.lock") ? "bun" : exists("yarn.lock") ? "yarn" : "npm",
     e2e: has("@playwright/test", "playwright") ? "playwright" : has("cypress") ? "cypress" : "none",
     monorepo: exists("pnpm-workspace.yaml") || (root && root.workspaces) ? "yes" : "no",
+    entrega: "por-tarea", confirmar: "no",
     name: path.basename(ROOT), base: "develop", prod: "main", model: "",
     found: pkgs.length > 0,
   };
@@ -174,13 +185,15 @@ async function ask() {
     const defNums = (Array.isArray(def) ? def : [def]).map((d) => keys.indexOf(d) + 1).join(",");
     for (;;) {
       const raw = await prompt(`> [${defNums}] `);
-      if (!raw) { answers[key] = def; break; }
-      const nums = raw.split(",").map((s) => parseInt(s.trim(), 10));
-      const vals = nums.map((n) => keys[n - 1]);
+      if (!raw) { answers[key] = def; console.log(`  → ${label(key, def)}`); break; }
+      const tokens = raw.split(/[\s,;]+/).filter(Boolean);
+      if (tokens.some((t) => !/^\d+$/.test(t))) { console.log("  Escribe solo números, separados por comas (ej. 1,2)."); continue; }
+      const vals = tokens.map((t) => keys[Number(t) - 1]);
       if (vals.some((v) => !v)) { console.log("  Número no válido, prueba otra vez."); continue; }
       if (!c.multi && vals.length > 1) { console.log("  Aquí solo se elige uno."); continue; }
       if (c.multi && vals.length > 1 && vals.includes("none")) { console.log("  'Ninguno' no se combina con otros."); continue; }
       answers[key] = c.multi ? [...new Set(vals)] : vals[0];
+      console.log(`  → ${label(key, answers[key])}`);
       break;
     }
     console.log("");
@@ -227,6 +240,8 @@ function summary(a) {
     `Gestor de paquetes: ${label("pm", a.pm)}`,
     `Tests e2e: ${label("e2e", a.e2e)}`,
     `Monorepo: ${label("monorepo", a.monorepo)}`,
+    `Entrega: ${label("entrega", a.entrega)}`,
+    `Confirmar antes de cada PR: ${label("confirmar", a.confirmar)}`,
     `Nombre: ${a.name}   Modelo: ${a.model || "(por defecto)"}   Rama PRs: ${a.base}   Rama producción: ${a.prod}`,
   ];
 }
@@ -246,6 +261,7 @@ function makeRender(a) {
     INSTALL: pm.install, RUN: pm.run, TEST_TARGETED: a.monorepo === "yes" ? pm.mono : pm.single,
     E2E_CMD: E2E_CMD[a.e2e], MONOREPO: a.monorepo === "yes" ? "sí" : "no",
     STACK_NOTES: summary(a).slice(0, 8).map((l) => `- ${l}`).join("\n"),
+    ENTREGA: a.entrega, CONFIRMAR: a.confirmar === "si" ? "sí" : "no",
   };
   return (text) => {
     let out = a.model ? text : text.replace(/^model: \{\{MODEL\}\}\r?\n/gm, "");
@@ -344,12 +360,29 @@ const render = makeRender(answers);
 
 console.log(`\nCopiando...\n`);
 if (!UPDATE && doMove) moveLegacy();
+const keptModels = {};
 for (const f of walk(path.join(TPL, "opencode"))) {
-  placeKit(path.join(ROOT, ".opencode", path.relative(path.join(TPL, "opencode"), f)), render(fs.readFileSync(f, "utf8")));
+  const dst = path.join(ROOT, ".opencode", path.relative(path.join(TPL, "opencode"), f));
+  let content = render(fs.readFileSync(f, "utf8"));
+  // Agentes: se conserva el `model:` que ya tenga cada uno en el proyecto, salvo que pases --model.
+  const isAgent = path.basename(path.dirname(f)) === "agents" && f.endsWith(".md");
+  if (isAgent && args.values.model === undefined && fs.existsSync(dst)) {
+    const cur = fs.readFileSync(dst, "utf8").match(/^model:\s*(\S.*?)\s*$/m);
+    if (cur) {
+      const line = `model: ${cur[1]}`;
+      content = /^model:.*$/m.test(content) ? content.replace(/^model:.*$/m, line) : content.replace(/^(mode:.*)$/m, `$1\n${line}`);
+      keptModels[path.basename(f, ".md")] = cur[1];
+    }
+  }
+  placeKit(dst, content);
 }
 for (const f of ["README.md", "DRILL.md"]) placeKit(path.join(ROOT, ".factory", f), render(fs.readFileSync(path.join(TPL, "factory", f), "utf8")));
 placeKit(path.join(ROOT, ".factory", "bin", "main-only.mjs"), fs.readFileSync(path.join(TPL, "factory", "bin", "main-only.mjs"), "utf8"));
 agentsBlock();
+for (const o of OBSOLETE) {
+  const f = path.join(ROOT, o);
+  if (fs.existsSync(f)) { fs.rmSync(f); say("-", `${o} (ya no se usa)`); }
+}
 
 if (!UPDATE) {
   placeUser(path.join(ROOT, "opencode.jsonc"), render(fs.readFileSync(path.join(TPL, "opencode.jsonc"), "utf8")));
@@ -364,10 +397,10 @@ if (!UPDATE) {
   if (left.length) say("!", `Siguen agentes que no son de la fábrica (opencode los carga): ${left.join(", ")}`);
 }
 
-write(kitJsonPath, JSON.stringify({ version: VERSION, ...answers }, null, 2) + "\n");
+write(kitJsonPath, JSON.stringify({ version: VERSION, ...answers, ...(Object.keys(keptModels).length ? { agentModels: keptModels } : {}) }, null, 2) + "\n");
 say("~", `.factory/kit.json (versión ${VERSION} y tus respuestas)`);
 
-console.log("\nLeyenda: + creado · ~ actualizado · = sin cambios · > movido · ! revisar");
+console.log("\nLeyenda: + creado · ~ actualizado · = sin cambios · - borrado (obsoleto) · > movido · ! revisar");
 if (UPDATE) {
   console.log("\nNo se han tocado: opencode.jsonc, .factory/profile.md, .factory/state/ ni tus reglas de AGENTS.md.");
   console.log("Si cambiaste el stack, el opencode.jsonc nuevo no se aplica solo: compáralo con template/opencode.jsonc del kit.");

@@ -20,6 +20,12 @@
 ## Modos
 - modo_por_defecto: directo      # directo = carpeta del proyecto, 1 tarea; paralelo = worktrees (solo si lo pide el dueño)
 
+## Entrega
+- confirmar_entrega: {{CONFIRMAR}}            # sí = el orquestador te pregunta antes de crear cada PR
+- entrega_por_defecto: {{ENTREGA}}   # por-tarea = una PR por tarea, la crea su dev | una-pr = una sola PR desde una rama de entrega, la crea el orquestador | sin-pr = solo ramas revisadas
+# Lo que pidas en cada petición manda sobre esto (--una-pr, --sin-pr, --base <rama>, --rama <nombre>).
+# Si las tareas son de la misma épica, del mismo issue dividido o dependen entre sí, el orquestador pregunta antes de empezar.
+
 ## Comandos ligeros (dev, en cualquier modo)
 - instalar: {{INSTALL}}
 - lint: {{RUN}} lint             # VERIFICAR
@@ -39,7 +45,7 @@
 - migraciones_aplicar_local: {{RUN}} db:migrate:local   # CREAR: aplica migraciones contra la base de DESARROLLO (rama de Neon de dev), nunca producción
 <!-- <<< when:db:neon -->
 - reposo: git switch {{BASE}}
-# Las ejecuta el dev en modo directo y el integrador en modo paralelo.
+# Las ejecuta el dev en modo directo y el integrador en modo paralelo o al unir ramas en una sola PR.
 
 ## Rutas de riesgo (revisión ciega doble, `risk:critical`)
 - TODO   # p. ej. auth, aislamiento entre clientes/tenants, borrado de datos, pagos
