@@ -47,6 +47,7 @@ El script lee los `package.json` del proyecto (también los de `apps/`, `package
 | ¿Monorepo? | sí / no | Formato del comando de tests dirigidos en el perfil |
 | Entrega por defecto | Una PR por tarea, una sola PR para todo, sin PR | `entrega_por_defecto` en el perfil. Lo que pidas en cada petición manda sobre esto |
 | ¿Confirmar antes de cada PR? | No / Sí | `confirmar_entrega` en el perfil. Con Sí, el orquestador te pregunta antes de crear cada PR |
+| ¿Añadir dev-agy? | No / Sí | Instala `dev-agy`, el puente `.factory/bin/agy-dev.mjs` y los permisos recomendados de agy. Con Sí, pregunta también el modelo de agy (`agy models`) |
 | Nombre | (nombre de la carpeta) | Proyecto en Engram y carpeta de worktrees |
 | Modelo | (vacío = el de opencode) | Línea `model:` de los 6 agentes |
 | Rama de PRs / de producción | `develop` / `main` | Perfil y reglas del orquestador |
@@ -73,6 +74,8 @@ Con `--yes`, lo que no indiques se toma de lo detectado. También puedes pasar s
 | `--monorepo` | `yes`, `no` |
 | `--entrega` | `por-tarea`, `una-pr`, `sin-pr` |
 | `--confirmar` | `si`, `no` |
+| `--agy` | `si`, `no` |
+| `--agy-model` | un modelo de `agy models` (por defecto `gemini-pro-orchestrator-neon`) |
 | `--model`, `--name`, `--base`, `--prod` | texto |
 | `--move-legacy` | mueve agentes antiguos sin preguntar |
 | `--yes` | no pregunta nada |
@@ -86,7 +89,7 @@ Con `--yes`, lo que no indiques se toma de lo detectado. También puedes pasar s
 ├─ AGENTS.md                   añade al final el bloque de la fábrica; lo tuyo no se toca
 ├─ .gitignore                  añade .factory/state/ y .engram/engram.db
 ├─ .opencode/
-│  ├─ agents/                  po, orchestrator, dev, dev-pro, reviewer, integrator    (kit)
+│  ├─ agents/                  po, orchestrator, dev, dev-pro, reviewer, integrator (+ dev-agy si lo eliges)    (kit)
 │  ├─ commands/                /story, /feature, /status                               (kit)
 │  └─ skills/ai-factory/       proceso y plantillas                                     (kit)
 ├─ .factory/

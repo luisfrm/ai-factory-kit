@@ -18,6 +18,7 @@
 //            --db d1,neon,none   --orm drizzle,prisma,none   --e2e playwright,cypress,none
 //            --deploy cloudflare,vercel,railway,fly,docker,none   --pm pnpm,npm,yarn,bun
 //            --monorepo yes,no   --entrega por-tarea,una-pr,sin-pr   --confirmar si,no
+//            --agy si,no   --agy-model <modelo de agy>
 //            --model X   --name X   --base X   --prod X
 //            --move-legacy   --yes   --update   --help
 
@@ -29,7 +30,7 @@ import { fileURLToPath } from "node:url";
 const KIT = path.dirname(fileURLToPath(import.meta.url));
 const TPL = path.join(KIT, "template");
 const VERSION = fs.readFileSync(path.join(KIT, "VERSION"), "utf8").trim();
-const FACTORY_AGENTS = ["po", "orchestrator", "dev", "dev-pro", "reviewer", "integrator"];
+const FACTORY_AGENTS = ["po", "orchestrator", "dev", "dev-pro", "dev-agy", "reviewer", "integrator"];
 // Archivos del kit que ya no existen en versiones nuevas: se borran del proyecto al instalar o actualizar.
 const OBSOLETE = [
   ".opencode/skills/ai-factory/references/plantilla-historia.md",
@@ -48,6 +49,7 @@ const CHOICES = {
   monorepo: { multi: false, label: "¿Es un monorepo?", options: { yes: "Sí", no: "No" } },
   entrega: { multi: false, label: "Entrega por defecto de cada tarea", options: { "por-tarea": "Una PR por tarea (la crea su dev)", "una-pr": "Una sola PR para todo el encargo (la crea el orquestador)", "sin-pr": "Sin PR (solo ramas revisadas)" } },
   confirmar: { multi: false, label: "¿El orquestador te pregunta antes de crear cada PR?", options: { no: "No: entrega en cuanto está revisada y verificada", si: "Sí: me pregunta antes de cada PR" } },
+  agy: { multi: false, label: "¿Añadir dev-agy (Antigravity CLI como dev externo para tareas pesadas)?", options: { no: "No", si: "Sí (necesitas agy instalado y con sesión iniciada)" } },
 };
 const PM = {
   pnpm: { install: "pnpm install --frozen-lockfile", run: "pnpm", mono: "pnpm --filter <paquete> test -- <patrón>", single: "pnpm test -- <patrón>" },
@@ -61,7 +63,7 @@ const E2E_CMD = { playwright: "playwright test", cypress: "cypress run", none: "
 function fail(msg) { console.error(`\nERROR: ${msg}\n`); process.exit(1); }
 function parseArgs(argv) {
   const o = { flags: {}, values: {} };
-  const valued = ["frontend", "backend", "db", "orm", "deploy", "pm", "e2e", "monorepo", "entrega", "confirmar", "model", "name", "base", "prod", "stack"];
+  const valued = ["frontend", "backend", "db", "orm", "deploy", "pm", "e2e", "monorepo", "entrega", "confirmar", "agy", "agy-model", "model", "name", "base", "prod", "stack"];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const key = a.replace(/^--/, "");
@@ -137,7 +139,7 @@ function detect() {
     pm: exists("pnpm-lock.yaml") ? "pnpm" : exists("bun.lockb") || exists("bun.lock") ? "bun" : exists("yarn.lock") ? "yarn" : "npm",
     e2e: has("@playwright/test", "playwright") ? "playwright" : has("cypress") ? "cypress" : "none",
     monorepo: exists("pnpm-workspace.yaml") || (root && root.workspaces) ? "yes" : "no",
-    entrega: "por-tarea", confirmar: "no",
+    entrega: "por-tarea", confirmar: "no", agy: "no", agyModel: "gemini-pro-orchestrator-neon",
     name: path.basename(ROOT), base: "develop", prod: "main", model: "",
     found: pkgs.length > 0,
   };
@@ -155,6 +157,7 @@ async function ask() {
     fromFlags.deploy ??= ["cloudflare"]; fromFlags.db ??= ["d1"];
   }
   for (const k of ["model", "name", "base", "prod"]) if (args.values[k] !== undefined) fromFlags[k] = args.values[k];
+  if (args.values["agy-model"] !== undefined) fromFlags.agyModel = args.values["agy-model"];
 
   const interactive = !UPDATE && !args.flags.yes;
   // Lector de líneas robusto (funciona con teclado y con respuestas por tubería).
@@ -204,6 +207,7 @@ async function ask() {
     ["base", "Rama a la que irán las PRs"],
     ["prod", "Rama que despliega a producción"],
   ];
+  if (answers.agy === "si") texts.push(["agyModel", "Modelo de agy para dev-agy (agy models)"]);
   for (const [key, label] of texts) {
     if (key in fromFlags) { answers[key] = fromFlags[key]; continue; }
     const def = base[key] ?? "";
@@ -212,6 +216,7 @@ async function ask() {
     answers[key] = raw || def;
   }
 
+  answers.agyModel ??= fromFlags.agyModel ?? base.agyModel ?? "gemini-pro-orchestrator-neon";
   let moveLegacy = !!args.flags["move-legacy"];
   if (interactive && !moveLegacy && legacyFound().length) {
     console.log(`\nHay agentes que no son de la fábrica: ${legacyFound().join(", ")}`);
@@ -242,6 +247,7 @@ function summary(a) {
     `Monorepo: ${label("monorepo", a.monorepo)}`,
     `Entrega: ${label("entrega", a.entrega)}`,
     `Confirmar antes de cada PR: ${label("confirmar", a.confirmar)}`,
+    `dev-agy: ${a.agy === "si" ? `sí (modelo ${a.agyModel})` : "no"}`,
     `Nombre: ${a.name}   Modelo: ${a.model || "(por defecto)"}   Rama PRs: ${a.base}   Rama producción: ${a.prod}`,
   ];
 }
@@ -250,7 +256,7 @@ function summary(a) {
 function tagsOf(a) {
   const t = new Set();
   for (const k of ["frontend", "backend", "db", "deploy"]) for (const v of a[k]) t.add(`${{ frontend: "fe", backend: "be", db: "db", deploy: "deploy" }[k]}:${v}`);
-  t.add(`orm:${a.orm}`); t.add(`e2e:${a.e2e}`); t.add(`pm:${a.pm}`); t.add(`monorepo:${a.monorepo}`);
+  t.add(`orm:${a.orm}`); t.add(`e2e:${a.e2e}`); t.add(`pm:${a.pm}`); t.add(`monorepo:${a.monorepo}`); t.add(`agy:${a.agy || "no"}`);
   return t;
 }
 function makeRender(a) {
@@ -261,7 +267,7 @@ function makeRender(a) {
     INSTALL: pm.install, RUN: pm.run, TEST_TARGETED: a.monorepo === "yes" ? pm.mono : pm.single,
     E2E_CMD: E2E_CMD[a.e2e], MONOREPO: a.monorepo === "yes" ? "sí" : "no",
     STACK_NOTES: summary(a).slice(0, 8).map((l) => `- ${l}`).join("\n"),
-    ENTREGA: a.entrega, CONFIRMAR: a.confirmar === "si" ? "sí" : "no",
+    ENTREGA: a.entrega, CONFIRMAR: a.confirmar === "si" ? "sí" : "no", AGY_MODEL: a.agyModel || "gemini-pro-orchestrator-neon",
   };
   return (text) => {
     let out = a.model ? text : text.replace(/^model: \{\{MODEL\}\}\r?\n/gm, "");
@@ -363,6 +369,11 @@ if (!UPDATE && doMove) moveLegacy();
 const keptModels = {};
 for (const f of walk(path.join(TPL, "opencode"))) {
   const dst = path.join(ROOT, ".opencode", path.relative(path.join(TPL, "opencode"), f));
+  // dev-agy y sus reglas solo si se eligió; si se quitó, se borran del proyecto.
+  if (answers.agy !== "si" && /(agents[\\/]dev-agy|references[\\/]agy-reglas)\.md$/.test(f)) {
+    if (fs.existsSync(dst)) { fs.rmSync(dst); say("-", `${path.relative(ROOT, dst)} (dev-agy desactivado)`); }
+    continue;
+  }
   let content = render(fs.readFileSync(f, "utf8"));
   // Agentes: se conserva el `model:` que ya tenga cada uno en el proyecto, salvo que pases --model.
   const isAgent = path.basename(path.dirname(f)) === "agents" && f.endsWith(".md");
@@ -377,7 +388,13 @@ for (const f of walk(path.join(TPL, "opencode"))) {
   placeKit(dst, content);
 }
 for (const f of ["README.md", "DRILL.md"]) placeKit(path.join(ROOT, ".factory", f), render(fs.readFileSync(path.join(TPL, "factory", f), "utf8")));
-placeKit(path.join(ROOT, ".factory", "bin", "main-only.mjs"), fs.readFileSync(path.join(TPL, "factory", "bin", "main-only.mjs"), "utf8"));
+for (const f of ["main-only.mjs", "clean-task.mjs"]) placeKit(path.join(ROOT, ".factory", "bin", f), fs.readFileSync(path.join(TPL, "factory", "bin", f), "utf8"));
+if (answers.agy === "si") {
+  placeKit(path.join(ROOT, ".factory", "bin", "agy-dev.mjs"), fs.readFileSync(path.join(TPL, "factory", "bin", "agy-dev.mjs"), "utf8"));
+  placeKit(path.join(ROOT, ".factory", "agy-permisos.json"), fs.readFileSync(path.join(TPL, "factory", "agy-permisos.json"), "utf8"));
+} else for (const f of [path.join(".factory", "bin", "agy-dev.mjs"), path.join(".factory", "agy-permisos.json")]) {
+  if (fs.existsSync(path.join(ROOT, f))) { fs.rmSync(path.join(ROOT, f)); say("-", `${f} (dev-agy desactivado)`); }
+}
 agentsBlock();
 for (const o of OBSOLETE) {
   const f = path.join(ROOT, o);
@@ -389,14 +406,13 @@ if (!UPDATE) {
   placeUser(path.join(ROOT, ".factory", "profile.md"), render(fs.readFileSync(path.join(TPL, "factory", "profile.md"), "utf8")));
   for (const f of ["sesiones.md", "backlog.md"]) placeUser(path.join(ROOT, ".factory", "state", f), fs.readFileSync(path.join(TPL, "factory", "state", f), "utf8"));
   for (const d of ["dispatch", "reports", "reviews", "stories"]) fs.mkdirSync(path.join(ROOT, ".factory", "state", d), { recursive: true });
-  const dec = path.join(ROOT, ".factory", "state", "decisions.jsonl");
-  if (!fs.existsSync(dec)) write(dec, "");
   placeUser(path.join(ROOT, ".engram", "config.json"), JSON.stringify({ project_name: answers.name }, null, 2) + "\n");
   gitignore();
   const left = legacyFound();
   if (left.length) say("!", `Siguen agentes que no son de la fábrica (opencode los carga): ${left.join(", ")}`);
 }
 
+if (fs.existsSync(path.join(ROOT, ".factory", "state", "decisions.jsonl"))) say("!", ".factory/state/decisions.jsonl ya no se usa (las decisiones van al issue y a Engram). Puedes borrarlo.");
 write(kitJsonPath, JSON.stringify({ version: VERSION, ...answers, ...(Object.keys(keptModels).length ? { agentModels: keptModels } : {}) }, null, 2) + "\n");
 say("~", `.factory/kit.json (versión ${VERSION} y tus respuestas)`);
 

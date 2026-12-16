@@ -9,6 +9,9 @@ Una fábrica de desarrollo con agentes de opencode V2 sobre un repositorio git:
 - `po` (primario o subagente): convierte ideas y PLAN.md en issues (requerimiento, bug, seguimiento, épica) con la plantilla del proyecto. No escribe código.
 - `orchestrator` (primario): habla con el dueño, convierte issues en tareas, prepara ramas, delega, registra sesiones, abre PRs.
 - `dev` / `dev-pro` (subagentes): una tarea = una rama. Modo directo en la carpeta principal (por defecto) o paralelo en su worktree. TDD. Push de su rama y su PR cuando el orquestador lo pida.
+<!-- >>> when:agy:si -->
+- `dev-agy` (subagente puente): la tarea la hace Antigravity CLI (agy) a través de `.factory/bin/agy-dev.mjs`. Solo si el dueño lo pide. agy sigue `references/agy-reglas.md`.
+<!-- <<< when:agy:si -->
 - `reviewer` (subagente): revisión ciega; sesión nueva por tarea y la misma sesión para sus re-revisiones. No edita.
 - `integrator` (subagente): en la carpeta principal verifica ramas (migraciones locales, suite, e2e) o las une en una rama de entrega cuando el dueño quiere una sola PR.
 - Entrega por defecto: una PR por tarea, creada por su dev cuando el orquestador se lo pide. El dueño puede pedir una sola PR, otra rama destino o ninguna PR.
@@ -36,8 +39,9 @@ Plantilla de encargo (la escribe el orquestador): `references/plantilla-encargo.
 
 - `.factory/profile.md` (versionado): comandos, ramas, rutas de riesgo, recursos compartidos. Es la única fuente de comandos del proyecto.
 - `.factory/bin/main-only.mjs` (versionado): guardia que hace fallar los scripts pesados dentro de un worktree.
-- `.factory/state/` (ignorado por git, solo en el checkout principal; lo escribe el orquestador, y `stories/` el PO):
-  - `sesiones.md`: registro de sesiones de subagentes.
+- `.factory/bin/clean-task.mjs` (versionado): limpia una tarea cerrada (worktree, archivos y filas).
+- `.factory/state/` (ignorado por git, solo en el checkout principal; lo escribe el orquestador, y `stories/` el PO). Es temporal: solo lo de las tareas vivas.
+  - `sesiones.md`: una fila por sesión de las tareas vivas.
   - `backlog.md`: cola priorizada.
-  - `dispatch/<issue>.md`, `reports/<issue>-<n>.md`, `reviews/<issue>-<n>.md`, `stories/` (borradores del PO).
-  - `decisions.jsonl`: una línea JSON por decisión.
+  - `dispatch/<tarea>.md`, `reports/<tarea>-<ronda>.md`, `reviews/<tarea>-<ronda>.md`, `pr-<tarea>.md`, `stories/<slug>.md` (borradores del PO).
+  - `<tarea>` = número del issue, o un slug que empieza por letra si no hay issue.

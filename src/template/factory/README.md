@@ -14,6 +14,11 @@ Este repo trae su propia fábrica de agentes para opencode V2. Todo está en el 
 | `apps/*/AGENTS.md`, `packages/*/AGENTS.md` | Reglas de cada app o paquete. Se cargan solas cuando un agente toca esa carpeta | Sí |
 | `.factory/profile.md` | Ramas, comandos, rutas de riesgo y recursos compartidos de este proyecto | Sí |
 | `.factory/bin/main-only.mjs` | Guardia: los scripts pesados fallan dentro de un worktree | No |
+| `.factory/bin/clean-task.mjs` | Limpia una tarea cerrada: su worktree, sus archivos de `.factory/state/` y sus filas | No |
+<!-- >>> when:agy:si -->
+| `.factory/bin/agy-dev.mjs` | Puente con Antigravity CLI para `dev-agy`: lanza agy, espera, hace push y crea la PR | No |
+| `.factory/agy-permisos.json` | Permisos recomendados para agy (cópialos a tu configuración de agy) | Sí |
+<!-- <<< when:agy:si -->
 | `.factory/DRILL.md` | Simulacro para comprobar que todo funciona | No |
 | `.factory/kit.json` | Versión del kit y opciones de instalación | No |
 | `.factory/state/` | Sesiones, encargos, informes, revisiones de ESTA máquina | No se sube a git |
@@ -28,6 +33,9 @@ Los agentes no llevan nada del proyecto. Lo del proyecto va en `AGENTS.md`, en l
 | `po` | Ideas → issues con criterios de aceptación (`factory:draft`). Tú los apruebas (`factory:ready`) |
 | `orchestrator` | Con el que hablas. Prepara ramas, delega, registra sesiones, pide revisiones, abre PRs |
 | `dev` / `dev-pro` | Una tarea con TDD. Modo directo (carpeta del proyecto) o paralelo (worktree). Abre su PR cuando el orquestador se lo pide |
+<!-- >>> when:agy:si -->
+| `dev-agy` | Dev externo: la tarea la hace Antigravity CLI (agy). Solo si lo pides (`/feature --agy …`). Su puente hace el push y la PR |
+<!-- <<< when:agy:si -->
 | `reviewer` | Revisión. Sesión nueva por tarea; la misma en sus re-revisiones |
 | `integrator` | Ejecuta las comprobaciones pesadas en la carpeta principal (modo paralelo) y une ramas cuando pides una sola PR |
 
@@ -51,8 +59,33 @@ Tú apruebas los issues, haces todos los merges en GitHub y pasas a producción.
 4. Recomendado: en `C:\Users\<tu usuario>\.config\opencode\opencode.jsonc` pon `{ "update": "disable" }` para que opencode no se actualice solo (este ajuste solo funciona ahí).
 5. Abre una terminal en la carpeta del repo, ejecuta `opencode`, pulsa `Ctrl+X` y luego `A`: deben salir `orchestrator` y `po`. Pregúntale al orquestador "¿qué subagentes puedes lanzar?": debe nombrar `dev`, `dev-pro`, `reviewer` e `integrator`.
 
-`.factory/state/` empieza vacío en cada PC.
+`.factory/state/` no está en git (es el estado de trabajo de cada PC). En un clon nuevo no existe: el orquestador lo crea la primera vez que lo abres.
 
+## Qué se guarda en local y cuándo se borra
+
+`.factory/state/` solo tiene lo de las tareas vivas: el encargo, los informes, las revisiones y el cuerpo de la PR de cada una, y una fila por sesión en `sesiones.md`. Cuando la PR de una tarea está mergeada, el orquestador lo comprueba (al arrancar y en `/status`), guarda en Engram lo que sirva para el futuro y ejecuta `node .factory/bin/clean-task.mjs <tarea>`, que borra todo lo de esa tarea y su worktree. Lo que queda para siempre está en GitHub (issue y PR) y en Engram.
+
+Los worktrees (solo en modo paralelo) se crean fuera del proyecto, en `dir_worktrees` del perfil. Cada uno es una copia completa del proyecto con su propio `node_modules`, porque el dev necesita pasar tests ahí; desaparece cuando se limpia la tarea. La primera vez, opencode puede pedirte permiso para escribir fuera del proyecto: apruébalo.
+
+Desde la carpeta del proyecto:
+- Ver lo que sobra: `node .factory/bin/clean-task.mjs --list`
+- Borrarlo (archivos sin tarea viva y carpetas de `.factory/state/worktrees` que ya no son worktrees): `node .factory/bin/clean-task.mjs --orphans`
+
+En Windows, si un worktree no se puede borrar porque hay archivos en uso, cierra lo que use esa carpeta (editor, terminal, servidor de desarrollo, tests) y vuelve a ejecutarlo.
+
+<!-- >>> when:agy:si -->
+## dev-agy (Antigravity CLI)
+
+`dev-agy` no programa: es un puente. Lanza `agy` sin interfaz con el encargo en la carpeta de la tarea, espera, devuelve su informe y, cuando el orquestador lo pide, hace push y crea la PR con `.factory/bin/agy-dev.mjs` (que se niega con ramas protegidas, PRs contra producción o cambios sin commitear). Las correcciones siguen la misma conversación de agy.
+
+Antes de usarlo, en cada PC:
+1. Instala agy y abre `agy` una vez en una terminal para iniciar sesión (sin eso, el modo sin interfaz falla).
+2. **agy no obedece los permisos de opencode.** Copia el bloque `permissions` de `.factory/agy-permisos.json` a `C:\Users\<tu usuario>\.gemini\antigravity-cli\settings.json` (si ya tienes uno, fusiónalo). Son reglas globales de agy: afectan a todo lo que hagas con él. Revísalas con `/permissions` dentro de agy. Las reglas de GitHub sobre `main` y `develop` siguen siendo la barrera final.
+3. El modelo y el tiempo máximo están en `.factory/profile.md` (`agy_modelo`, `agy_timeout`). Lista de modelos: `agy models`.
+
+Uso: `/feature --agy 21`, o pídeselo al orquestador ("que lo haga agy").
+
+<!-- <<< when:agy:si -->
 ## Llevar la memoria a otra PC (opcional)
 
 En la terminal, dentro de la carpeta del repo:

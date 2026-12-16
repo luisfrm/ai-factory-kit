@@ -26,6 +26,12 @@
 # Lo que pidas en cada petición manda sobre esto (--una-pr, --sin-pr, --base <rama>, --rama <nombre>).
 # Si las tareas son de la misma épica, del mismo issue dividido o dependen entre sí, el orquestador pregunta antes de empezar.
 
+<!-- >>> when:agy:si -->
+## Antigravity (dev-agy)
+- agy_modelo: {{AGY_MODEL}}     # agy models para ver la lista
+- agy_timeout: 90m              # tiempo máximo de cada ronda de agy
+<!-- <<< when:agy:si -->
+
 ## Comandos ligeros (dev, en cualquier modo)
 - instalar: {{INSTALL}}
 - lint: {{RUN}} lint             # VERIFICAR
