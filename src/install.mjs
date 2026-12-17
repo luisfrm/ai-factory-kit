@@ -107,6 +107,49 @@ if (previous && previous.stack && !previous.deploy) { // kit.json de versiones a
 
 // ---------- detección ----------
 function readJson(p) { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } }
+// Ramas del repo leyendo los archivos de .git (sin ejecutar git).
+function gitBranches() {
+  let gd = path.join(ROOT, ".git");
+  try {
+    if (fs.statSync(gd).isFile()) {
+      const m = fs.readFileSync(gd, "utf8").match(/gitdir:\s*(.+)/);
+      if (!m) return null;
+      gd = path.resolve(ROOT, m[1].trim());
+      const common = path.join(gd, "commondir");
+      if (fs.existsSync(common)) gd = path.resolve(gd, fs.readFileSync(common, "utf8").trim());
+    }
+  } catch { return null; }
+  if (!fs.existsSync(gd)) return null;
+  const names = new Set();
+  const walk = (dir, prefix) => {
+    if (!fs.existsSync(dir)) return;
+    for (const f of fs.readdirSync(dir)) {
+      const full = path.join(dir, f);
+      if (fs.statSync(full).isDirectory()) walk(full, `${prefix}${f}/`);
+      else if (f !== "HEAD") names.add(`${prefix}${f}`);
+    }
+  };
+  walk(path.join(gd, "refs", "heads"), "");
+  walk(path.join(gd, "refs", "remotes", "origin"), "");
+  try {
+    for (const l of fs.readFileSync(path.join(gd, "packed-refs"), "utf8").split(/\r?\n/)) {
+      const m = l.match(/ refs\/(?:heads|remotes\/origin)\/(.+)$/);
+      if (m && m[1] !== "HEAD") names.add(m[1]);
+    }
+  } catch { /* sin packed-refs */ }
+  let remoteHead = null;
+  try { remoteHead = (fs.readFileSync(path.join(gd, "refs", "remotes", "origin", "HEAD"), "utf8").match(/refs\/remotes\/origin\/(.+)/) || [])[1]?.trim() || null; } catch { /* sin origin/HEAD */ }
+  return { names, remoteHead };
+}
+
+function detectBranches() {
+  const b = gitBranches();
+  if (!b) return { base: "develop", prod: "main", known: null };
+  const prod = (b.remoteHead && b.remoteHead !== "develop" && b.remoteHead) || ["main", "master"].find((n) => b.names.has(n)) || "main";
+  const base = b.names.has("develop") ? "develop" : prod;
+  return { base, prod, known: b.names };
+}
+
 function detect() {
   const pkgs = [];
   const root = readJson(path.join(ROOT, "package.json"));
@@ -140,10 +183,12 @@ function detect() {
     e2e: has("@playwright/test", "playwright") ? "playwright" : has("cypress") ? "cypress" : "none",
     monorepo: exists("pnpm-workspace.yaml") || (root && root.workspaces) ? "yes" : "no",
     entrega: "por-tarea", confirmar: "no", agy: "no", agyModel: "gemini-pro-orchestrator-neon",
-    name: path.basename(ROOT), base: "develop", prod: "main", model: "",
+    name: path.basename(ROOT), base: BR.base, prod: BR.prod, model: "",
     found: pkgs.length > 0,
   };
 }
+
+const BR = detectBranches();
 
 // ---------- preguntas ----------
 async function ask() {
@@ -159,7 +204,9 @@ async function ask() {
   for (const k of ["model", "name", "base", "prod"]) if (args.values[k] !== undefined) fromFlags[k] = args.values[k];
   if (args.values["agy-model"] !== undefined) fromFlags.agyModel = args.values["agy-model"];
 
-  const interactive = !UPDATE && !args.flags.yes;
+  // En --update solo se pregunta lo que aún no tiene respuesta en kit.json (preguntas nuevas del kit).
+  const pending = UPDATE ? Object.keys(CHOICES).filter((k) => !(k in fromFlags) && (!previous || previous[k] === undefined)) : null;
+  const interactive = !args.flags.yes && (!UPDATE || pending.length > 0);
   // Lector de líneas robusto (funciona con teclado y con respuestas por tubería).
   const queue = [];
   const waiters = [];
@@ -169,7 +216,8 @@ async function ask() {
     rl = readline.createInterface({ input: process.stdin, terminal: false });
     rl.on("line", (l) => { const w = waiters.shift(); w ? w(l) : queue.push(l); });
     rl.on("close", () => { closed = true; while (waiters.length) waiters.shift()(""); });
-    console.log(`Responde con el número (o varios separados por comas). Enter = lo que va entre [corchetes]${det.found ? ", detectado en tu package.json" : ""}.\n`);
+    if (UPDATE) console.log(`Esta versión del kit tiene ${pending.length === 1 ? "una pregunta nueva" : `${pending.length} preguntas nuevas`}. Lo demás se mantiene como está en .factory/kit.json.`);
+    console.log(`Responde con el número (o varios separados por comas). Enter = lo que va entre [corchetes]${det.found && !UPDATE ? ", detectado en tu package.json" : ""}.\n`);
   }
   const prompt = (q) => {
     process.stdout.write(q);
@@ -181,7 +229,7 @@ async function ask() {
   for (const [key, c] of Object.entries(CHOICES)) {
     if (key in fromFlags) { answers[key] = fromFlags[key]; continue; }
     const def = base[key];
-    if (!interactive) { answers[key] = def; continue; }
+    if (!interactive || (UPDATE && !pending.includes(key))) { answers[key] = def; continue; }
     const keys = Object.keys(c.options);
     console.log(`${c.label}${c.multi ? " (puedes elegir varios)" : ""}:`);
     keys.forEach((k, i) => console.log(`  ${i + 1}. ${c.options[k]}`));
@@ -208,17 +256,19 @@ async function ask() {
     ["prod", "Rama que despliega a producción"],
   ];
   if (answers.agy === "si") texts.push(["agyModel", "Modelo de agy para dev-agy (agy models)"]);
+  // En --update, de los textos solo se pregunta el modelo de agy si dev-agy se acaba de activar aquí.
+  const askText = (key) => !UPDATE || (key === "agyModel" && pending.includes("agy") && (!previous || previous.agyModel === undefined));
   for (const [key, label] of texts) {
     if (key in fromFlags) { answers[key] = fromFlags[key]; continue; }
     const def = base[key] ?? "";
-    if (!interactive) { answers[key] = def; continue; }
+    if (!interactive || !askText(key)) { answers[key] = def; continue; }
     const raw = await prompt(`${label} [${def}]: `);
     answers[key] = raw || def;
   }
 
   answers.agyModel ??= fromFlags.agyModel ?? base.agyModel ?? "gemini-pro-orchestrator-neon";
   let moveLegacy = !!args.flags["move-legacy"];
-  if (interactive && !moveLegacy && legacyFound().length) {
+  if (interactive && !UPDATE && !moveLegacy && legacyFound().length) {
     console.log(`\nHay agentes que no son de la fábrica: ${legacyFound().join(", ")}`);
     const raw = (await prompt("¿Moverlos a .opencode/_legacy-agents/ para que opencode no los cargue? (s/n) [s]: ")).toLowerCase();
     moveLegacy = raw === "" || raw.startsWith("s") || raw.startsWith("y");
@@ -227,7 +277,7 @@ async function ask() {
   if (interactive) {
     console.log("\nResumen:");
     console.log(summary(answers).map((l) => "  " + l).join("\n"));
-    const ok = (await prompt("\n¿Instalar con esto? (s/n) [s]: ")).toLowerCase();
+    const ok = (await prompt(`\n¿${UPDATE ? "Actualizar" : "Instalar"} con esto? (s/n) [s]: `)).toLowerCase();
     rl.close(); process.stdin.pause();
     if (ok && !ok.startsWith("s") && !ok.startsWith("y")) { console.log("Cancelado. No se ha copiado nada."); process.exit(0); }
   }
@@ -264,6 +314,9 @@ function makeRender(a) {
   const pm = PM[a.pm];
   const vars = {
     NAME: a.name, BASE: a.base, PROD: a.prod, MODEL: a.model,
+    // Un dev no abre PRs contra ramas protegidas, salvo contra la rama base del proyecto (aunque sea main o master).
+    DENY_PR_BASES: [...new Set(["main", "master", a.prod])].filter((b) => b !== a.base)
+      .flatMap((b) => [`  - { action: shell, resource: "gh pr*--base ${b}*", effect: deny }`, `  - { action: shell, resource: "gh pr*-B ${b}*", effect: deny }`]).join("\n"),
     INSTALL: pm.install, RUN: pm.run, TEST_TARGETED: a.monorepo === "yes" ? pm.mono : pm.single,
     E2E_CMD: E2E_CMD[a.e2e], MONOREPO: a.monorepo === "yes" ? "sí" : "no",
     STACK_NOTES: summary(a).slice(0, 8).map((l) => `- ${l}`).join("\n"),
@@ -362,6 +415,9 @@ if (!fs.existsSync(path.join(ROOT, "package.json")) && !fs.existsSync(path.join(
   console.log("  ! Esta carpeta no tiene package.json ni .git. ¿Seguro que es la raíz del proyecto?\n");
 }
 const { answers, moveLegacy: doMove } = await ask();
+if (BR.known) for (const [k, label] of [["base", "La rama de las PRs"], ["prod", "La rama de producción"]]) {
+  if (!BR.known.has(answers[k])) console.log(`\n  ! ${label} es "${answers[k]}", pero esa rama no existe en tu repo (ramas: ${[...BR.known].filter((n) => !n.includes("/")).slice(0, 8).join(", ")}).\n    Si no es correcta, vuelve a ejecutar con --${k} <rama>${UPDATE ? " y cámbiala también en .factory/profile.md" : ""}.`);
+}
 const render = makeRender(answers);
 
 console.log(`\nCopiando...\n`);

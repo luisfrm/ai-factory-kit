@@ -7,7 +7,7 @@ Este repo trae su propia fábrica de agentes para opencode V2. Todo está en el 
 | Ruta | Qué es | ¿Lo editas? |
 |---|---|---|
 | `.opencode/agents/` | Agentes: `po`, `orchestrator`, `dev`, `dev-pro`, `reviewer`, `integrator` | No. Son genéricos, iguales en todos los proyectos |
-| `.opencode/commands/` | `/story`, `/feature`, `/status` | No |
+| `.opencode/commands/` | `/story`, `/feature`, `/status`, `/auditar` | No |
 | `.opencode/skills/ai-factory/` | Proceso y plantillas (encargo, informe, revisión, issue, PR) | No |
 | `opencode.jsonc` | Agente por defecto, políticas duras, bloqueos de devs, modelos, memoria (Engram) | Sí: modelos y bloqueos |
 | `AGENTS.md` (raíz) | Reglas del producto y la arquitectura de ESTE proyecto | Sí |
@@ -47,6 +47,7 @@ Los agentes no llevan nada del proyecto. Lo del proyecto va en `AGENTS.md`, en l
 /feature --sin-pr 20                   solo ramas revisadas, sin PR
 /feature --base release/2.1 21         PRs contra otra rama
 /status                                estado y lo que espera de ti
+/auditar                               revisa el proyecto contra el estándar de la fábrica y te propone ajustes
 ```
 
 Tú apruebas los issues, haces todos los merges en GitHub y pasas a producción.

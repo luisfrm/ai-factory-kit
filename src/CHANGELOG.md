@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.5.2
+- **`/auditar`:** el orquestador revisa el proyecto contra el estándar de la fábrica (contrato de scripts, AGENTS.md, `opencode.jsonc`, perfil, repo) con `explore`, guarda el informe en `.factory/state/auditoria.md` y te propone ajustes concretos (bloqueante, recomendado, opcional). Solo aplica los que elijas, con un `dev` y una PR normal.
+- **`references/estandar-proyecto.md`:** el estándar: contrato de scripts (`test:all`, `test:e2e`, `db:migrate:local` con guardia; `db:migrate`, `db:push`, `db:seed*` bloqueados para agentes), políticas, reglas de AGENTS.md, perfil y repo.
+- **Rama base = main/master:** los devs y `dev-agy` ya pueden abrir PRs contra la rama base del proyecto aunque se llame `main` o `master` (antes se bloqueaban siempre). Se siguen bloqueando las demás ramas protegidas. Los bloqueos de los devs los genera el instalador a partir de la rama base y la de producción.
+- **Instalador:** detecta las ramas leyendo `.git` (sin ejecutar git): producción = la rama por defecto de `origin` (o `main`/`master`), base = `develop` si existe o, si no, la de producción. Si `kit.json` o tus respuestas nombran una rama que no existe en el repo, avisa con la opción exacta para corregirlo.
+
+## 0.5.1
+- **`--update` pregunta solo lo nuevo:** si la versión del kit trae preguntas que tu `.factory/kit.json` aún no tiene respondidas (como `dev-agy`), te las hace y el resto lo mantiene. Con `--yes` o pasando la opción en el comando, no pregunta.
+
 ## 0.5.0
 - **`dev-agy` (opcional):** dev externo con Antigravity CLI para tareas pesadas, solo si el dueño lo pide (`/feature --agy`). Es un subagente puente: `.factory/bin/agy-dev.mjs` lanza `agy -p` como proceso aparte en la carpeta de la tarea y espera a que termine en una sola llamada (si la espera se corta, `wait` recoge el resultado sin relanzar), continúa la misma conversación en cada ronda y hace push + PR con comprobaciones (nada de ramas protegidas, PRs contra producción, `--force` ni cambios sin commitear).
 - **Instalador:** pregunta nueva `¿Añadir dev-agy?` (`--agy si|no`, `--agy-model`). Si se desactiva en un `--update`, se quitan sus archivos.

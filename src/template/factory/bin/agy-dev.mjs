@@ -187,7 +187,9 @@ function pr() {
   const meta = readMeta(t);
   if (!meta) fail(`no sé en qué carpeta trabaja la tarea ${t}.`);
   if (!fs.existsSync(body)) fail(`no existe ${body}`);
-  if (["main", "master", PROD].includes(base)) fail(`no se crean PRs contra ${base}: esa la abre el dueño.`);
+  const forbidden = new Set(["main", "master", PROD]);
+  forbidden.delete(BASE); // la rama base del proyecto siempre se puede usar, aunque sea main o master
+  if (forbidden.has(base)) fail(`no se crean PRs contra ${base}: es una rama protegida distinta de la base (${BASE}).`);
   const ruta = meta.ruta;
   const rama = git(ruta, "branch", "--show-current").stdout.trim();
   if (!rama) fail("la carpeta de la tarea no está en ninguna rama.");

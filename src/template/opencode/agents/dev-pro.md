@@ -24,10 +24,8 @@ permissions:
   - { action: shell, resource: "gh pr edit *", effect: allow }
   - { action: shell, resource: "gh pr create*--head*", effect: deny }
   - { action: shell, resource: "gh pr create*-H *", effect: deny }
-  - { action: shell, resource: "gh pr*--base main*", effect: deny }
-  - { action: shell, resource: "gh pr*--base master*", effect: deny }
-  - { action: shell, resource: "gh pr*-B main*", effect: deny }
-  - { action: shell, resource: "gh pr*-B master*", effect: deny }
+  # PRs solo contra la rama base: el instalador bloquea aquí las demás ramas protegidas
+{{DENY_PR_BASES}}
   - { action: shell, resource: "*git worktree *", effect: deny }
   - { action: shell, resource: "*git rebase*", effect: deny }
   - { action: shell, resource: "*git reset --hard*", effect: deny }

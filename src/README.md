@@ -79,7 +79,7 @@ Con `--yes`, lo que no indiques se toma de lo detectado. También puedes pasar s
 | `--model`, `--name`, `--base`, `--prod` | texto |
 | `--move-legacy` | mueve agentes antiguos sin preguntar |
 | `--yes` | no pregunta nada |
-| `--update` | actualiza una instalación existente (no pregunta) |
+| `--update` | actualiza una instalación existente (solo pregunta lo nuevo del kit) |
 
 ### Qué deja en el proyecto
 
@@ -137,7 +137,7 @@ Cuando cambies algo en el kit (un agente, la skill…), sube el número de `VERS
 node <ruta-del-kit>/install.mjs <ruta-del-proyecto> --update
 ```
 
-Reutiliza tus respuestas guardadas en `.factory/kit.json`, sin preguntar. Para cambiar algo, añade la opción: `--update --model otro/modelo` o `--update --e2e cypress`. Con `--update` se regeneran los agentes, pero no tu `opencode.jsonc`: si cambias el despliegue o la base de datos, compara tu `opencode.jsonc` con el de `template/` o reinstala ese archivo a mano.
+Reutiliza tus respuestas guardadas en `.factory/kit.json`. Solo te pregunta lo que esa versión del kit añade y aún no tiene respuesta (por ejemplo, `dev-agy` al pasar a 0.5.x); con `--yes`, o pasando la opción en el comando, no pregunta nada. Para cambiar algo, añade la opción: `--update --model otro/modelo` o `--update --e2e cypress`. Con `--update` se regeneran los agentes, pero no tu `opencode.jsonc`: si cambias el despliegue o la base de datos, compara tu `opencode.jsonc` con el de `template/` o reinstala ese archivo a mano.
 
 Proyecto donde copiaste la fábrica a mano (sin `kit.json`): ejecuta una vez la instalación normal, no `--update`. Lo que ya esté igual sale con `=`. Lo distinto queda como `.factory` para que lo revises.
 
