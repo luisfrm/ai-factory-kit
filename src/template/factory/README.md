@@ -84,6 +84,8 @@ Antes de usarlo, en cada PC:
 2. **agy no obedece los permisos de opencode.** Copia el bloque `permissions` de `.factory/agy-permisos.json` a `C:\Users\<tu usuario>\.gemini\antigravity-cli\settings.json` (si ya tienes uno, fusiónalo). Son reglas globales de agy: afectan a todo lo que hagas con él. Revísalas con `/permissions` dentro de agy. Las reglas de GitHub sobre `main` y `develop` siguen siendo la barrera final.
 3. El modelo y el tiempo máximo están en `.factory/profile.md` (`agy_modelo`, `agy_timeout`). Lista de modelos: `agy models`.
 
+Funciona igual en Windows, Linux y macOS, sin configurar nada distinto: el script detecta el sistema. En Windows lanza agy con PowerShell en una consola oculta (para que sus comandos no abran ventanas); en Linux y macOS, como proceso independiente. En todos basta con que `agy` funcione en una terminal. La configuración de permisos de agy está en `~/.gemini/antigravity-cli/settings.json` (en Windows, `C:\Users\<tu usuario>\.gemini\antigravity-cli\settings.json`).
+
 Uso: `/feature --agy 21`, o pídeselo al orquestador ("que lo haga agy").
 
 <!-- <<< when:agy:si -->

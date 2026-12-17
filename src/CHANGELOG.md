@@ -1,6 +1,9 @@
 # Cambios
 
 ## 0.5.2
+- **dev-agy sin ventanas:** en Windows, agy se lanza con `Start-Process` en una consola oculta propia; los comandos que agy ejecuta la heredan y ya no abren una ventana de PowerShell cada pocos segundos. En Linux y macOS se lanza como proceso independiente (no hay ventanas); el script elige solo según el sistema.
+- **dev-agy y cambios del dueño:** al crear la PR solo bloquean los cambios sin commitear que aparecieron después de que agy empezara (los que ya había son del dueño y se ignoran). Si el dueño confirma que otros también son suyos: `--aceptar <archivos>`.
+- **Commits solo de la tarea:** devs y agy añaden solo sus archivos (`git add <archivo>`), nunca `git add -A`/`.`, para no meter en la PR cambios del dueño en modo directo.
 - **`/auditar`:** el orquestador revisa el proyecto contra el estándar de la fábrica (contrato de scripts, AGENTS.md, `opencode.jsonc`, perfil, repo) con `explore`, guarda el informe en `.factory/state/auditoria.md` y te propone ajustes concretos (bloqueante, recomendado, opcional). Solo aplica los que elijas, con un `dev` y una PR normal.
 - **`references/estandar-proyecto.md`:** el estándar: contrato de scripts (`test:all`, `test:e2e`, `db:migrate:local` con guardia; `db:migrate`, `db:push`, `db:seed*` bloqueados para agentes), políticas, reglas de AGENTS.md, perfil y repo.
 - **Rama base = main/master:** los devs y `dev-agy` ya pueden abrir PRs contra la rama base del proyecto aunque se llame `main` o `master` (antes se bloqueaban siempre). Se siguen bloqueando las demás ramas protegidas. Los bloqueos de los devs los genera el instalador a partir de la rama base y la de producción.
