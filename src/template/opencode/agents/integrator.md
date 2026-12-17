@@ -34,7 +34,7 @@ El encargo dice el modo:
 
 ## Modo verificar
 Por cada rama del encargo, en el orden dado:
-1. `git switch --detach origin/<rama>`.
+1. `git switch --detach origin/<rama>` (si la rama no está en `origin`, como en una comparación, la rama local: `git switch --detach <rama>`).
 2. Instalación del perfil (`pnpm install --frozen-lockfile` o la que diga).
 3. Migraciones locales con el script del perfil (`migraciones_aplicar_local`), si existe. Nunca nada `--remote`.
 4. Suite completa del perfil y después e2e del perfil, uno detrás de otro.

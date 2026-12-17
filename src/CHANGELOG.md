@@ -1,6 +1,19 @@
 # Cambios
 
+## 0.5.3
+- **`.factory/reparto.md` (nuevo, del proyecto):** señales de complejidad con su peso, niveles (baja/media/alta) y qué agente toca en cada uno, más reglas fijas. Lo crea la instalación y también el `--update` si falta; nunca se pisa. Lo leen el PO y el orquestador. Lo motivos de cada cambio van junto a su regla.
+- **`/reparto`:** el orquestador lo adapta al proyecto con `explore` (rutas reales de esquema, contratos y áreas; quita lo que no aplica) y, si hay métricas, propone cambios. Con tu OK lo edita y crea las etiquetas `complejidad:*`.
+- **Complejidad en el issue:** el PO añade `**Complejidad:**` y la etiqueta `complejidad:<nivel>`. El orquestador lo recalcula al planificar, corrige la etiqueta si hace falta, elige el agente con `reparto.md` y dice por qué. `dev-agy` nunca se elige solo. `--dev`/`--pro`/`--agy` lo fuerzan.
+- **Métricas en la PR, de quien la crea:** el orquestador anota el modelo exacto al lanzar y pasa el bloque de métricas en "Crea la PR"; el dev lo publica con `gh pr comment` (nuevo permiso) y el script de `dev-agy` lo publica sumando los tokens de agy. `una-pr` y `sin-pr`: el orquestador. `clean-task` ya no participa.
+- **`factory-versus` (skill aparte):** `/versus` (antes `/comparar`) y `/audit-agents-perform` (antes `/audit-perform`) la cargan; fuera de ellos no se usa y no ocupa contexto. El informe compara dentro del mismo nivel de complejidad, saca el CI y la complejidad de GitHub y propone cambios para `reparto.md`.
+- **Severidades:** las métricas usan las de las revisiones (`bloqueante`, `alto`, `medio`, `bajo`).
+- Quitada la sección `## Reparto de agentes` de la plantilla del perfil (ahora es `reparto.md`).
+- **Orquestador y la terminal:** un comando por llamada y `read`/`glob`/`grep` para leer archivos. Evita denegaciones como `git ls-files …; echo "---"; ls …; cat .gitignore` (opencode comprueba cada parte y `echo`, `ls` y `cat` no están permitidos).
+
 ## 0.5.2
+- **Métricas de agentes:** al lanzar cada subagente, el orquestador anota su modelo exacto (en `sesiones.md` y el encargo); al cerrar cada tarea deja en la PR (o en el issue si es `sin-pr`) un comentario `ai-factory:metricas` con agente, modelo, revisor, tipo, áreas, riesgo, rondas, APTO a la primera, hallazgos, BLOCKED, CI, duración y tokens. Queda en GitHub: llega a cualquier PC y no depende del modelo que tenga hoy el agente.
+- **`/audit-perform`:** `.factory/bin/metricas.mjs informe` cuenta esos comentarios más las señales tardías (revert de la PR, bugs que la citan en 30 días) y saca tablas por agente·modelo, por tipo, por riesgo, por revisor y por comparación, avisando cuando hay pocos datos. El orquestador las interpreta y propone un `## Reparto de agentes` para el perfil, que sigue si existe.
+- **`/comparar`:** la misma tarea (issue real o sintética que inventa el orquestador) a varios agentes en worktrees, revisión ciega de cada uno y comparación A/B anónima; resultados en el issue "Comparaciones de agentes" (`factory:comparacion`). Solo el ganador de un issue real se entrega.
 - **dev-agy sin ventanas:** en Windows, agy se lanza con `Start-Process` en una consola oculta propia; los comandos que agy ejecuta la heredan y ya no abren una ventana de PowerShell cada pocos segundos. En Linux y macOS se lanza como proceso independiente (no hay ventanas); el script elige solo según el sistema.
 - **dev-agy y cambios del dueño:** al crear la PR solo bloquean los cambios sin commitear que aparecieron después de que agy empezara (los que ya había son del dueño y se ignoran). Si el dueño confirma que otros también son suyos: `--aceptar <archivos>`.
 - **Commits solo de la tarea:** devs y agy añaden solo sus archivos (`git add <archivo>`), nunca `git add -A`/`.`, para no meter en la PR cambios del dueño en modo directo.

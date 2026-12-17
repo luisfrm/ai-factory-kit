@@ -35,6 +35,8 @@ const FACTORY_AGENTS = ["po", "orchestrator", "dev", "dev-pro", "dev-agy", "revi
 const OBSOLETE = [
   ".opencode/skills/ai-factory/references/plantilla-historia.md",
   ".opencode/commands/integrate.md",
+  ".opencode/commands/comparar.md",
+  ".opencode/commands/audit-perform.md",
 ];
 
 // ---------- catálogo de preguntas ----------
@@ -444,7 +446,7 @@ for (const f of walk(path.join(TPL, "opencode"))) {
   placeKit(dst, content);
 }
 for (const f of ["README.md", "DRILL.md"]) placeKit(path.join(ROOT, ".factory", f), render(fs.readFileSync(path.join(TPL, "factory", f), "utf8")));
-for (const f of ["main-only.mjs", "clean-task.mjs"]) placeKit(path.join(ROOT, ".factory", "bin", f), fs.readFileSync(path.join(TPL, "factory", "bin", f), "utf8"));
+for (const f of ["main-only.mjs", "clean-task.mjs", "metricas.mjs"]) placeKit(path.join(ROOT, ".factory", "bin", f), fs.readFileSync(path.join(TPL, "factory", "bin", f), "utf8"));
 if (answers.agy === "si") {
   placeKit(path.join(ROOT, ".factory", "bin", "agy-dev.mjs"), fs.readFileSync(path.join(TPL, "factory", "bin", "agy-dev.mjs"), "utf8"));
   placeKit(path.join(ROOT, ".factory", "agy-permisos.json"), fs.readFileSync(path.join(TPL, "factory", "agy-permisos.json"), "utf8"));
@@ -466,6 +468,15 @@ if (!UPDATE) {
   gitignore();
   const left = legacyFound();
   if (left.length) say("!", `Siguen agentes que no son de la fábrica (opencode los carga): ${left.join(", ")}`);
+}
+
+// Reparto de agentes: archivo del proyecto. Se crea si falta (también en --update); nunca se pisa.
+{
+  const dst = path.join(ROOT, ".factory", "reparto.md");
+  if (!fs.existsSync(dst)) {
+    write(dst, render(fs.readFileSync(path.join(TPL, "factory", "reparto.md"), "utf8")));
+    say("+", `${rel(dst)} (plantilla: ejecuta /reparto en opencode para adaptarlo a este proyecto)`);
+  }
 }
 
 if (fs.existsSync(path.join(ROOT, ".factory", "state", "decisions.jsonl"))) say("!", ".factory/state/decisions.jsonl ya no se usa (las decisiones van al issue y a Engram). Puedes borrarlo.");

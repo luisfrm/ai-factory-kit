@@ -22,6 +22,7 @@ permissions:
   - { action: shell, resource: "gh pr create*--base *", effect: allow }
   - { action: shell, resource: "gh pr create*-B *", effect: allow }
   - { action: shell, resource: "gh pr edit *", effect: allow }
+  - { action: shell, resource: "gh pr comment *", effect: allow }
   - { action: shell, resource: "gh pr create*--head*", effect: deny }
   - { action: shell, resource: "gh pr create*-H *", effect: deny }
   # PRs solo contra la rama base: el instalador bloquea aquí las demás ramas protegidas
@@ -131,9 +132,10 @@ Solo cuando el mensaje del orquestador diga explícitamente **"Crea la PR"** (de
 2. Lee `references/plantilla-pr.md`. Escribe el cuerpo en `.factory/state/pr-<tarea>.md` (git lo ignora; `<tarea>` viene en el encargo; en modo paralelo se queda en tu worktree y desaparece con él) con tu informe y los datos del mensaje: base, título, Closes/Refs/Depends on, revisión, verificado, no probado y riesgo. No inventes números ni resultados: si falta un dato, "sin dato".
 3. Crea la PR desde tu rama, sin `--head`: `gh pr create --base <base del mensaje> --title "<título del mensaje>" --body-file .factory/state/pr-<tarea>.md`.
 4. Si tu rama ya tiene PR (`gh pr view`), actualízala con `gh pr edit --body-file …` en vez de crear otra.
-5. Si el orquestador te pide cambiar la base (PR apilada cuya previa ya se unió): `gh pr edit <n> --base <rama>`.
-6. Vigila el CI: `gh pr checks <número> --watch`.
+5. Métricas: copia tal cual el bloque "Métricas" del mensaje en `.factory/state/metricas-<tarea>.md` y publícalo: `gh pr comment <número> --body-file .factory/state/metricas-<tarea>.md`. Solo una vez por PR (si ya lo publicaste, no lo repitas).
+6. Si el orquestador te pide cambiar la base (PR apilada cuya previa ya se unió): `gh pr edit <n> --base <rama>`.
+7. Vigila el CI: `gh pr checks <número> --watch`.
    - Si falla por tu código: mira el log (`gh run list`, `gh run view <id> --log-failed`), corrige con test primero, haz push y vuelve a vigilar. Como máximo 2 intentos.
    - Si falla por algo que no es tu código (infraestructura, secretos de CI, un test que ya fallaba en la base), no lo toques: anótalo.
    - Si el repo no tiene CI, anótalo.
-7. Tu último mensaje: la URL de la PR, el resultado del CI (verde, rojo y por qué, o sin CI) y una línea de resumen.
+8. Tu último mensaje: la URL de la PR, el resultado del CI (verde, rojo y por qué, o sin CI) y una línea de resumen.

@@ -90,13 +90,15 @@ Con `--yes`, lo que no indiques se toma de lo detectado. También puedes pasar s
 ├─ .gitignore                  añade .factory/state/ y .engram/engram.db
 ├─ .opencode/
 │  ├─ agents/                  po, orchestrator, dev, dev-pro, reviewer, integrator (+ dev-agy si lo eliges)    (kit)
-│  ├─ commands/                /story, /feature, /status                               (kit)
-│  └─ skills/ai-factory/       proceso y plantillas                                     (kit)
+│  ├─ commands/                /story, /feature, /status, /auditar, /reparto, /versus, /audit-agents-perform   (kit)
+│  ├─ skills/ai-factory/       proceso y plantillas                                     (kit)
+│  └─ skills/factory-versus/   comparar agentes e informe de rendimiento (solo con sus comandos)   (kit)
 ├─ .factory/
 │  ├─ README.md, DRILL.md      documentación y simulacro                                (kit)
-│  ├─ bin/main-only.mjs        guardia para scripts pesados                             (kit)
+│  ├─ bin/                     main-only (guardia), clean-task, metricas (+ agy-dev)   (kit)
 │  ├─ kit.json                 versión y opciones con las que se instaló                (kit)
 │  ├─ profile.md               ramas, comandos, rutas de riesgo                         (tuyo)
+│  ├─ reparto.md               complejidad → agente; se adapta con /reparto              (tuyo)
 │  └─ state/                   estado local de la máquina (no va a git)                 (tuyo)
 └─ .engram/config.json         nombre del proyecto en Engram                            (tuyo)
 ```
