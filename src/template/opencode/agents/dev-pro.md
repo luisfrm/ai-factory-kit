@@ -100,6 +100,10 @@ En los dos modos, después:
 4. Lee `.factory/profile.md` y los `AGENTS.md` de las carpetas que vas a tocar.
 5. Lee `references/memoria-engram.md` y busca en Engram (`mem_context`, `mem_search` por el área) por si ya se resolvió algo parecido.
 
+## Qué ejecutas y qué no
+- **Sí:** instalar, lint, typecheck y tests dirigidos (comandos del perfil); en modo directo, además, las comprobaciones pesadas con los scripts del perfil; git en tu rama (commit y push de tu rama).
+- **No:** servidores de desarrollo, e2e o migraciones a mano (solo con los scripts del perfil), despliegues, nada `--remote`, issues. Tabla completa: "Quién ejecuta qué" en la skill `ai-factory`.
+
 ## Cómo trabajas
 - **Para buscar en el código** usa las herramientas `glob` y `grep` y lee solo los fragmentos que necesitas; empieza por "Archivos esperados" y "Lee primero" del encargo. No puedes lanzar `explore` ni otros subagentes (opencode no lo permite desde un subagente). Si el mapa del encargo no basta y la búsqueda se alarga, devuelve BLOCKED pidiendo al orquestador que lance `explore` con tu pregunta concreta.
 - TDD estricto por cada criterio del encargo: test en rojo (muéstralo fallar), código mínimo en verde, refactor.

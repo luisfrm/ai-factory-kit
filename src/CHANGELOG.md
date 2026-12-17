@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.5.4
+- **"Quién ejecuta qué":** tabla en la skill `ai-factory` (la cargan todos) y una sección "Qué ejecutas y qué no" en cada agente. El integrador puede verificar en el sitio en modo directo (ya en la rama, con cambios del dueño listados en el informe).
+- **Comprobaciones pesadas, de quien toca:** el orquestador no ejecuta tests ni scripts (no tiene permiso y lo intentaba). Si faltan, continúa la sesión del dev o, con `dev-agy` (cuyo puente no ejecuta nada), lanza `integrator` en modo verificar.
+
 ## 0.5.3
 - **`.factory/reparto.md` (nuevo, del proyecto):** señales de complejidad con su peso, niveles (baja/media/alta) y qué agente toca en cada uno, más reglas fijas. Lo crea la instalación y también el `--update` si falta; nunca se pisa. Lo leen el PO y el orquestador. Lo motivos de cada cambio van junto a su regla.
 - **`/reparto`:** el orquestador lo adapta al proyecto con `explore` (rutas reales de esquema, contratos y áreas; quita lo que no aplica) y, si hay métricas, propone cambios. Con tu OK lo edita y crea las etiquetas `complejidad:*`.

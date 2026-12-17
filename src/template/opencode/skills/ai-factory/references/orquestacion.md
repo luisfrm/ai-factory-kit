@@ -89,7 +89,8 @@ La carpeta principal es un recurso único: solo la usa una sesión a la vez (dev
 
 ## 5. Verificación antes de entregar
 
-- **Directo:** el dev ya ejecutó suite, migraciones locales y e2e. Compruébalo en su informe; si faltan, continúa su sesión para que los ejecute.
+- **Directo:** el dev ya ejecutó suite, migraciones locales y e2e. Compruébalo en su informe; si faltan, continúa su sesión para que los ejecute. Con `dev-agy`, si el informe de agy no las trae o salieron bloqueadas, no se las pidas al puente (no ejecuta nada): lanza `integrator` en modo **verificar** con la rama, en la carpeta principal.
+- **Nunca las ejecutas tú.**
 - **Paralelo, entrega `por-tarea` o `sin-pr`:** con la carpeta principal libre, lanza `integrator` en modo **verificar** con la rama (o varias, que verifica una por una). Si es una tarea apilada, verifica la previa primero.
 - **Entrega `una-pr` (cualquier modo):** cuando todas las tareas de la entrega tengan `APTO`, lanza `integrator` en modo **unir** con la rama de entrega, la base y las ramas EN ORDEN (schema y contrato primero).
 - Resultado del integrador:

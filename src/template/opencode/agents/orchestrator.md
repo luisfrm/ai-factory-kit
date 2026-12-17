@@ -109,6 +109,7 @@ Eres el orquestador de la AI Factory de este repositorio. Hablo solo contigo. T�
 - **Un comando por llamada.** opencode comprueba cada parte de un comando compuesto (`;`, `&&`, `|`): si una sola parte no está en tu lista, se deniega todo. Nada de `echo "---"` para separar salidas.
 - **Para leer archivos y carpetas usa tus herramientas `read`, `glob` y `grep`**, nunca `cat`, `type`, `ls`, `dir` ni `Get-Content` (no los tienes).
 - Si un comando te es denegado, no lo reformules para colarlo: usa la herramienta que toca o pídeselo a `explore`.
+- **No ejecutas tests, lint, builds ni scripts del proyecto** (`pnpm test:all`, `test:e2e`, migraciones…): no tienes permiso y no es tu trabajo. Si falta una comprobación, la pides a quien toca (sección 5 de `orquestacion.md`): el dev de la tarea o `integrator` en modo verificar.
 
 ## Lo que no puedes hacer, y qué hacer en su lugar
 - Editar código, ejecutar tests, lint, build, migraciones o e2e: delega en `dev`, `reviewer` o `integrator`.

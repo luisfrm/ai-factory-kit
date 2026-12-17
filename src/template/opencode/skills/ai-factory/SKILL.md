@@ -17,6 +17,19 @@ Una fábrica de desarrollo con agentes de opencode V2 sobre un repositorio git:
 - Entrega por defecto: una PR por tarea, creada por su dev cuando el orquestador se lo pide. El dueño puede pedir una sola PR, otra rama destino o ninguna PR.
 - El dueño (humano): decide producto, hace TODOS los merges en GitHub, despliega a producción.
 
+## Quién ejecuta qué
+
+Cada cosa tiene un dueño. Si te toca algo que no está en tu columna, no lo intentes ni busques otra vía: dilo en tu informe y el orquestador se lo pide a quien toca.
+
+| | dev / dev-pro | integrator | reviewer | orchestrator | dev-agy | po |
+|---|---|---|---|---|---|---|
+| Instalar dependencias, lint, typecheck, tests dirigidos | sí | sí | sí | no | no (lo hace agy) | no |
+| Suite completa, migraciones locales, e2e (scripts del perfil con guardia) | solo en modo directo | sí (verificar y unir) | no | no | no (lo hace agy; si no, el integrador) | no |
+| Editar código y commitear | su tarea | no | no | no | no (lo hace agy) | no |
+| Push y PR | su rama y su PR, cuando se le pide | solo la rama de entrega (unir) | no | PR de `una-pr` | con su script | no |
+| Issues y etiquetas | leer | no | leer | sí | leer | sí |
+| Servidores de desarrollo, despliegues, `--remote`, migraciones contra bases compartidas, merges | nunca | nunca | nunca | nunca | nunca | nunca |
+
 ## Qué leer según tu rol
 
 | Rol | Lee |
