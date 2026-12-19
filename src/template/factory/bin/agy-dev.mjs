@@ -1,6 +1,6 @@
 // AI Factory: puente con Antigravity CLI (agy) para el agente dev-agy.
 //
-//   node .factory/bin/agy-dev.mjs run    --tarea <t> --ronda <n> --ruta <carpeta> --texto <archivo> [--sin-esperar si]
+//   node .factory/bin/agy-dev.mjs run    --tarea <t> --ronda <n> --ruta <carpeta> --texto <archivo> [--modelo <m>] [--rol revisor] [--sin-esperar si]
 //   node .factory/bin/agy-dev.mjs wait   --tarea <t> --ronda <n> [--max <segundos>]
 //   node .factory/bin/agy-dev.mjs pr     --tarea <t> --base <rama> --title "<título>" --body-file <archivo> [--aceptar <archivo,...>] [--metricas <archivo>]
 //   node .factory/bin/agy-dev.mjs estado --tarea <t>
@@ -9,6 +9,8 @@
 //        respuesta: UNA sola llamada por ronda. agy corre como proceso aparte: si la terminal que esperaba se
 //        corta, agy sigue trabajando y `wait` recoge el resultado (no lo vuelve a lanzar).
 //        Ronda 1: reglas de la fábrica + el texto. Rondas siguientes: solo el texto, en la MISMA conversación de agy.
+//        --modelo: el modelo de agy de ese agente (se fija en la ronda 1). --rol revisor: reglas de revisión,
+//        solo lectura; al terminar comprueba que el commit y los archivos siguen igual (si no: CAMBIOS DEL REVISOR).
 // wait   vuelve a esperar una ronda ya lanzada (sin límite; con --max <segundos> dice EN_CURSO y sale con código 3).
 // pr     comprueba que todo está commiteado, hace push de la rama de la tarea (nunca --force, nunca a ramas
 //        protegidas) y crea o actualiza su PR (nunca contra main/master ni la rama de producción).
@@ -124,6 +126,32 @@ function launchAgy(args, cwd, outFile, logFile) {
   return pid;
 }
 
+// ---------- permisos de agy ----------
+// En modo sin interfaz agy no puede preguntar: si leer o escribir en la carpeta de la tarea no está en
+// permissions.allow, lo deniega solo (sobre todo en worktrees, que son carpetas nuevas para agy).
+const SETTINGS = path.join(process.env.USERPROFILE || process.env.HOME || "~", ".gemini", "antigravity-cli", "settings.json");
+const grantLine = (dir) => `"write_file(${JSON.stringify(dir).slice(1, -1)})"`;
+function grantFor(ruta) {
+  // carpeta que conviene permitir: la de worktrees si la tarea está en un worktree, si no la del proyecto
+  return norm(ruta) === norm(ROOT) ? ROOT : path.dirname(ruta);
+}
+function checkFileGrants(ruta) {
+  let cfg;
+  try { cfg = JSON.parse(fs.readFileSync(SETTINGS, "utf8")); } catch { return `no he podido leer ${SETTINGS}`; }
+  const covers = (p) => { const gp = norm(String(p).replace(/\//g, path.sep)); return norm(ruta) === gp || norm(ruta).startsWith(gp + path.sep); };
+  if (!(cfg.trustedWorkspaces || []).some(covers))
+    return `${SETTINGS} no tiene ${JSON.stringify(grantFor(ruta))} en "trustedWorkspaces": agy no confía en la carpeta de la tarea. Ejecuta el instalador de la fábrica con --update (lo añade solo) o añádela a mano`;
+  const allow = cfg.permissions?.allow || [];
+  const ok = allow.some((g) => {
+    const m = String(g).match(/^(?:write_file|read_file)\((.+)\)$/);
+    if (!m) return false;
+    if (m[1] === "*") return true;
+    const gp = norm(m[1].replace(/\//g, path.sep));
+    return norm(ruta) === gp || norm(ruta).startsWith(gp + path.sep);
+  });
+  return ok ? null : `${SETTINGS} no da a agy permiso de leer y escribir en ${ruta}. Añade en "permissions": { "allow": [...] } la línea ${grantLine(grantFor(ruta))} (ver .factory/agy-permisos.json).`;
+}
+
 // ---------- run ----------
 async function run() {
   const t = tarea(), n = ronda();
@@ -133,7 +161,7 @@ async function run() {
   if (norm(ruta) !== norm(ROOT) && !worktrees().includes(norm(ruta))) fail(`${ruta} no es la carpeta principal ni un worktree de este repo.`);
   if (!fs.existsSync(texto)) fail(`no existe el archivo de texto ${texto}`);
 
-  const meta = readMeta(t) || { tarea: t, ruta, modelo: MODEL, conversation_id: null, rondas: [] };
+  const meta = readMeta(t) || { tarea: t, ruta, modelo: opt.modelo || MODEL, rol: opt.rol === "revisor" ? "revisor" : "dev", conversation_id: null, rondas: [] };
   if (norm(meta.ruta) !== norm(ruta)) fail(`la tarea ${t} trabaja en ${meta.ruta}, no en ${ruta}.`);
   for (const r of meta.rondas) {
     const p = files(t, r);
@@ -143,7 +171,7 @@ async function run() {
 
   let prompt = fs.readFileSync(texto, "utf8");
   if (n === 1) {
-    const reglas = path.join(ROOT, ".opencode", "skills", "ai-factory", "references", "agy-reglas.md");
+    const reglas = path.join(ROOT, ".opencode", "skills", "ai-factory", "references", meta.rol === "revisor" ? "agy-revision.md" : "agy-reglas.md");
     if (!fs.existsSync(reglas)) fail(`falta ${path.relative(ROOT, reglas)}. Actualiza la fábrica.`);
     prompt = `${fs.readFileSync(reglas, "utf8")}\n\n---\n\n# Tu encargo\n\n${prompt}`;
   }
@@ -159,6 +187,9 @@ async function run() {
   const p = files(t, n);
   fs.mkdirSync(STATE, { recursive: true });
   if (n === 1) meta.ajenos = dirtyFiles(ruta); // lo que ya estaba sin commitear antes de agy (tuyo, no de la tarea)
+  if (meta.rol === "revisor") meta[`foto_${n}`] = { head: git(ruta, "rev-parse", "HEAD").stdout.trim(), sucios: dirtyFiles(ruta) };
+  const aviso = checkFileGrants(ruta);
+  if (aviso) console.log(`AVISO: ${aviso} Sin eso, agy deniega leer el encargo y termina sin hacer nada.`);
   const pid = launchAgy(args, ruta, p.out, p.log);
   await sleep(300);
   fs.writeFileSync(p.pid, JSON.stringify({ pid, inicio: new Date().toISOString() }) + "\n");
@@ -202,9 +233,28 @@ async function waitFor(t, n, max) {
   const dur = res.duration_seconds ? `${Math.round(res.duration_seconds / 60)} min` : "?";
   console.log(`TERMINADO: status=${res.status} · conversación=${res.conversation_id ?? "?"} · duración=${dur} · tokens=${res.usage?.total_tokens ?? "?"}`);
   if (res.error) console.log(`Error: ${typeof res.error === "string" ? res.error : JSON.stringify(res.error)}`);
+  const denied = [].concat(res.denied_actions || []).map((d) => (typeof d === "string" ? d : d.action || JSON.stringify(d)));
+  if (denied.length) {
+    console.log(`DENEGADO por los permisos de agy: ${[...new Set(denied)].join(", ")}`);
+    if (denied.some((d) => /read_file|write_file/.test(d))) {
+      const meta = readMeta(t);
+      if (meta) console.log(`Arreglo: en ${SETTINGS}, dentro de "permissions": { "allow": [...] }, añade ${grantLine(grantFor(meta.ruta))} y vuelve a lanzar la ronda.`);
+    }
+    if (denied.some((d) => /command/.test(d))) console.log(`Para comandos: añade el command(...) que necesite a "allow" (ver .factory/agy-permisos.json).`);
+  }
   console.log("--- RESPUESTA DE AGY ---");
   console.log((res.response || "").trim());
-  process.exit(res.status === "SUCCESS" ? 0 : 1);
+  if (meta?.rol === "revisor" && meta[`foto_${n}`]) {
+    const antes = meta[`foto_${n}`];
+    const head = git(meta.ruta, "rev-parse", "HEAD").stdout.trim();
+    const nuevos = dirtyFiles(meta.ruta).filter((f) => !antes.sucios.includes(f));
+    if (head !== antes.head || nuevos.length) {
+      console.log(`CAMBIOS DEL REVISOR: agy modificó la carpeta durante la revisión (no cuenta).${head !== antes.head ? ` HEAD ${antes.head.slice(0, 8)} → ${head.slice(0, 8)}.` : ""}${nuevos.length ? ` Archivos: ${nuevos.join(", ")}` : ""}`);
+      process.exit(1);
+    }
+  }
+  const vacio = !(res.response || "").trim();
+  process.exit(res.status === "SUCCESS" && !(denied.length && vacio) ? 0 : 1);
 }
 
 // ---------- pr ----------
@@ -214,6 +264,7 @@ function pr() {
   const body = path.resolve(ROOT, need("body-file"));
   const meta = readMeta(t);
   if (!meta) fail(`no sé en qué carpeta trabaja la tarea ${t}.`);
+  if (meta.rol === "revisor") fail("un revisor no crea PRs.");
   if (!fs.existsSync(body)) fail(`no existe ${body}`);
   const forbidden = new Set(["main", "master", PROD]);
   forbidden.delete(BASE); // la rama base del proyecto siempre se puede usar, aunque sea main o master

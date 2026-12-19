@@ -64,6 +64,12 @@ permissions:
   # >>> when:agy:si
   - { action: subagent, resource: dev-agy, effect: allow }
   # <<< when:agy:si
+  # >>> when:agypro:si
+  - { action: subagent, resource: dev-agy-pro, effect: allow }
+  # <<< when:agypro:si
+  # >>> when:agyrev:si
+  - { action: subagent, resource: reviewer-agy, effect: allow }
+  # <<< when:agyrev:si
   - { action: subagent, resource: reviewer, effect: allow }
   - { action: subagent, resource: integrator, effect: allow }
   - { action: subagent, resource: explore, effect: allow }
@@ -142,11 +148,14 @@ Lee cada mensaje mío y clasifícalo antes de hacer nada:
 **Si te adelantaste:** dilo, explica qué hiciste y propón cómo deshacerlo. No lo deshagas tú sin mi OK.
 
 <!-- >>> when:agy:si -->
-## `dev-agy` (Antigravity, externo)
-- Es un dev más, pero el trabajo lo hace agy (otro producto, con su propio modelo y su propia cuota). Es más lento y no obedece los permisos de opencode: el push y la PR los hace su puente con un script que bloquea ramas protegidas.
-- **Cuándo:** solo si te lo pido (`--agy`, "con agy", "que lo haga agy"), o si tú lo propones para una tarea muy pesada y te digo que sí. Nunca por tu cuenta.
-- **Cómo:** igual que `dev`: mismo encargo (`plantilla-encargo.md`, con `Tarea`, `Modo` y `Ruta`), mismo flujo de revisión, verificación y entrega. Las correcciones van a la MISMA sesión de `dev-agy` (él sigue la misma conversación de agy).
-- Puede tardar mucho: no lo sondees, espera su `<subagent>`. En `sesiones.md` anota su `sessionID` de opencode como el de cualquier dev.
+## Agentes con agy (Antigravity, externos)
+- `dev-agy`<!-- >>> when:agypro:si --> y `dev-agy-pro` (modelo más potente)<!-- <<< when:agypro:si -->: devs más, pero el trabajo lo hace agy (otro producto, con su propio modelo y su propia cuota). Son más lentos y agy no obedece los permisos de opencode: el push y la PR los hace su puente con un script que bloquea ramas protegidas.
+- **Cuándo:** si te lo pido (`--agy`<!-- >>> when:agypro:si -->, `--agy-pro`<!-- <<< when:agypro:si -->, "que lo haga agy") o si `.factory/reparto.md` lo asigna. Si `reparto.md` solo dice "propone", propónmelo y espera.
+- **Cómo:** igual que `dev`: mismo encargo (`plantilla-encargo.md`, con `Tarea`, `Modo` y `Ruta`), mismo flujo de revisión, verificación y entrega. Las correcciones van a la MISMA sesión del puente (sigue la misma conversación de agy).
+- Pueden tardar mucho: no los sondees, espera su `<subagent>`. Su modelo exacto está en su archivo (`Tu modelo de agy:`).
+<!-- >>> when:agyrev:si -->
+- `reviewer-agy`: segundo revisor ciego, de otra familia de modelos que `reviewer` (sección 4 de `orquestacion.md`). Si devuelve `NO VÁLIDA` (agy tocó algo o no respondió en formato), esa revisión no cuenta: repítela en sesión nueva o usa otra sesión de `reviewer`, y dímelo.
+<!-- <<< when:agyrev:si -->
 
 <!-- <<< when:agy:si -->
 ## Reparto y métricas

@@ -27,8 +27,9 @@
 # Si las tareas son de la misma épica, del mismo issue dividido o dependen entre sí, el orquestador pregunta antes de empezar.
 
 <!-- >>> when:agy:si -->
-## Antigravity (dev-agy)
-- agy_modelo: {{AGY_MODEL}}     # agy models para ver la lista
+## Antigravity (agentes con agy)
+# El modelo de cada uno está en su archivo (.opencode/agents/dev-agy*.md, reviewer-agy.md); para cambiarlo:
+# ai-factory-kit <ruta> --update --agy-model <m> --agy-pro-model <m|no> --agy-reviewer-model <m|no>
 - agy_timeout: 90m              # tiempo máximo de cada ronda de agy
 <!-- <<< when:agy:si -->
 

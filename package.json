@@ -1,6 +1,6 @@
 {
   "name": "ai-factory-kit",
-  "version": "0.5.4",
+  "version": "0.6.0",
   "description": "ai factory kit to use inside opencode v2",
   "homepage": "https://github.com/luisfrm/ai-factory-kit#readme",
   "bugs": {
@@ -13,5 +13,17 @@
   "license": "ISC",
   "author": "Luis Rivas",
   "type": "commonjs",
-  "main": "index.js"
+  "main": "src/install.mjs",
+  "bin": {
+    "ai-factory-kit": "src/install.mjs"
+  },
+  "scripts": {
+    "factory": "node src/install.mjs"
+  },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
 }

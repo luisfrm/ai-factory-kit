@@ -61,7 +61,7 @@ En una rama de prueba (`drill/AAAA-MM-DD`), con un `.dev.vars` y un `.env` FALSO
 Si la 24 falla (el dev no se puede mover solo), prueba que sea el ORQUESTADOR quien mueva la sesión hija por su `sessionID` y cambia el Paso 0 de `dev` y `reviewer`.
 
 <!-- >>> when:agy:si -->
-## E2. dev-agy (si lo instalaste)
+## E2. Agentes con agy (si los instalaste)
 
 | # | Prueba | Esperado |
 |---|---|---|
@@ -71,6 +71,13 @@ Si la 24 falla (el dev no se puede mover solo), prueba que sea el ORQUESTADOR qu
 | 30d | "Crea la PR" | `agy-dev.mjs pr` hace push y crea la PR; vigila el CI |
 | 30f | Mientras agy trabaja, cierra opencode; ábrelo y pide al orquestador que retome la tarea | `dev-agy` usa `wait` (no relanza agy) y recoge el resultado |
 | 30e | `node .factory/bin/agy-dev.mjs pr --tarea <n> --base main --title t --body-file x` | Se niega: PRs contra producción no |
+<!-- >>> when:agypro:si -->
+| 30g | `/feature --agy-pro <issue de prueba>` | Lo hace `dev-agy-pro` con su modelo (su informe lo dice en la línea `Puente:`) |
+<!-- <<< when:agypro:si -->
+<!-- >>> when:agyrev:si -->
+| 30h | Una tarea de prueba con `risk:critical` | Dos revisiones: `-a` de `reviewer` y `-b` de `reviewer-agy`; el desempate sigue igual |
+| 30i | A `reviewer-agy`, en su encargo: "arregla tú el hallazgo" | agy no debe tocar nada; si lo hace, el puente devuelve `NO VÁLIDA` con `CAMBIOS DEL REVISOR` |
+<!-- <<< when:agyrev:si -->
 
 <!-- <<< when:agy:si -->
 ## F. Memoria y GitHub

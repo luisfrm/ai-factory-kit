@@ -2,35 +2,45 @@
 // AI Factory - instala o actualiza la fábrica dentro de un proyecto.
 // Igual en Windows, Linux y macOS. Solo copia archivos: no ejecuta git ni nada más.
 //
+// Cómo se ejecuta (elige una):
+//   ai-factory-kit <ruta>          comando global (una vez: `pnpm link --global` en la carpeta del kit)
+//   pnpm factory <ruta>            desde la carpeta del kit
+//
 // Instalar (te pregunta el stack; propone lo que detecta en tu package.json):
-//   node install.mjs <ruta-del-proyecto>
+//   ai-factory-kit <ruta-del-proyecto>
 //
 // Sin preguntas (todo por opciones; lo que falte se toma de lo detectado):
-//   node install.mjs <ruta> --yes --frontend react-router --backend hono --db d1 --orm drizzle
-//                    --deploy cloudflare --pm pnpm --e2e playwright --monorepo yes
-//                    --model opencode-go/deepseek-v4.1-flash#high
+//   ai-factory-kit <ruta> --yes --frontend react-router --backend hono --db d1 --orm drizzle
+//                  --deploy cloudflare --pm pnpm --e2e playwright --monorepo yes
+//                  --model opencode-go/deepseek-v4.1-flash#high
 //
 // Actualizar (reemplaza solo lo del kit; reutiliza las respuestas guardadas en .factory/kit.json
 // y conserva el `model:` que tenga cada agente; --model lo cambia en todos):
-//   node install.mjs <ruta> --update [--model otro/modelo]
+//   ai-factory-kit <ruta> --update [--model otro/modelo]
+//
+// Agentes con agy: --agy si activa dev-agy, dev-agy-pro y reviewer-agy con sus modelos por defecto
+// (gemini-helium-high, gemini-pro-orchestrator-neon, gemini-helium-high) y configura agy para el proyecto.
+// Para cambiar un modelo o quitar uno: --agy-model <m>, --agy-pro-model <m|no>, --agy-reviewer-model <m|no>.
 //
 // Opciones:  --frontend next,react-router,none   --backend hono,nest,express,none
 //            --db d1,neon,none   --orm drizzle,prisma,none   --e2e playwright,cypress,none
 //            --deploy cloudflare,vercel,railway,fly,docker,none   --pm pnpm,npm,yarn,bun
 //            --monorepo yes,no   --entrega por-tarea,una-pr,sin-pr   --confirmar si,no
-//            --agy si,no   --agy-model <modelo de agy>
+//            --agy si,no   --agy-model <m>   --agy-pro-model <m|no>   --agy-reviewer-model <m|no>
+//            --sin-config-agy (no toca la configuración global de agy)
 //            --model X   --name X   --base X   --prod X
 //            --move-legacy   --yes   --update   --help
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
 const KIT = path.dirname(fileURLToPath(import.meta.url));
 const TPL = path.join(KIT, "template");
-const VERSION = fs.readFileSync(path.join(KIT, "VERSION"), "utf8").trim();
-const FACTORY_AGENTS = ["po", "orchestrator", "dev", "dev-pro", "dev-agy", "reviewer", "integrator"];
+const VERSION = JSON.parse(fs.readFileSync(path.join(KIT, "..", "package.json"), "utf8")).version; // la versión vive en package.json
+const FACTORY_AGENTS = ["po", "orchestrator", "dev", "dev-pro", "dev-agy", "dev-agy-pro", "reviewer", "reviewer-agy", "integrator"];
 // Archivos del kit que ya no existen en versiones nuevas: se borran del proyecto al instalar o actualizar.
 const OBSOLETE = [
   ".opencode/skills/ai-factory/references/plantilla-historia.md",
@@ -51,7 +61,7 @@ const CHOICES = {
   monorepo: { multi: false, label: "¿Es un monorepo?", options: { yes: "Sí", no: "No" } },
   entrega: { multi: false, label: "Entrega por defecto de cada tarea", options: { "por-tarea": "Una PR por tarea (la crea su dev)", "una-pr": "Una sola PR para todo el encargo (la crea el orquestador)", "sin-pr": "Sin PR (solo ramas revisadas)" } },
   confirmar: { multi: false, label: "¿El orquestador te pregunta antes de crear cada PR?", options: { no: "No: entrega en cuanto está revisada y verificada", si: "Sí: me pregunta antes de cada PR" } },
-  agy: { multi: false, label: "¿Añadir dev-agy (Antigravity CLI como dev externo para tareas pesadas)?", options: { no: "No", si: "Sí (necesitas agy instalado y con sesión iniciada)" } },
+  agy: { multi: false, label: "¿Añadir agentes con Antigravity CLI (dev-agy, y opcionalmente dev-agy-pro y reviewer-agy)?", options: { no: "No", si: "Sí (necesitas agy instalado y con sesión iniciada)" } },
 };
 const PM = {
   pnpm: { install: "pnpm install --frozen-lockfile", run: "pnpm", mono: "pnpm --filter <paquete> test -- <patrón>", single: "pnpm test -- <patrón>" },
@@ -65,11 +75,11 @@ const E2E_CMD = { playwright: "playwright test", cypress: "cypress run", none: "
 function fail(msg) { console.error(`\nERROR: ${msg}\n`); process.exit(1); }
 function parseArgs(argv) {
   const o = { flags: {}, values: {} };
-  const valued = ["frontend", "backend", "db", "orm", "deploy", "pm", "e2e", "monorepo", "entrega", "confirmar", "agy", "agy-model", "model", "name", "base", "prod", "stack"];
+  const valued = ["frontend", "backend", "db", "orm", "deploy", "pm", "e2e", "monorepo", "entrega", "confirmar", "agy", "agy-model", "agy-pro-model", "agy-reviewer-model", "model", "name", "base", "prod", "stack"];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const key = a.replace(/^--/, "");
-    if (["--update", "--move-legacy", "--yes", "--help", "-h"].includes(a)) o.flags[key.replace(/^-/, "")] = true;
+    if (["--update", "--move-legacy", "--yes", "--sin-config-agy", "--help", "-h"].includes(a)) o.flags[key.replace(/^-/, "")] = true;
     else if (a.startsWith("--") && valued.includes(key)) {
       const v = argv[++i];
       if (v === undefined || v.startsWith("--")) fail(`Falta el valor de ${a}`);
@@ -97,7 +107,8 @@ function parseChoice(key, raw) {
 const args = parseArgs(process.argv.slice(2));
 if (args.flags.help || args.flags.h || !args.project) { usage(); process.exit(args.project ? 0 : 1); }
 
-const ROOT = path.resolve(args.project);
+// Con `pnpm factory`, pnpm ejecuta desde la carpeta del kit: las rutas relativas se resuelven desde donde lanzaste el comando.
+const ROOT = path.resolve(process.env.INIT_CWD || process.cwd(), args.project);
 if (!fs.existsSync(ROOT) || !fs.statSync(ROOT).isDirectory()) fail(`No existe la carpeta del proyecto: ${ROOT}`);
 const UPDATE = !!args.flags.update;
 const kitJsonPath = path.join(ROOT, ".factory", "kit.json");
@@ -184,7 +195,7 @@ function detect() {
     pm: exists("pnpm-lock.yaml") ? "pnpm" : exists("bun.lockb") || exists("bun.lock") ? "bun" : exists("yarn.lock") ? "yarn" : "npm",
     e2e: has("@playwright/test", "playwright") ? "playwright" : has("cypress") ? "cypress" : "none",
     monorepo: exists("pnpm-workspace.yaml") || (root && root.workspaces) ? "yes" : "no",
-    entrega: "por-tarea", confirmar: "no", agy: "no", agyModel: "gemini-pro-orchestrator-neon",
+    entrega: "por-tarea", confirmar: "no", agy: "no", agyModel: "gemini-helium-high", agyProModel: "gemini-pro-orchestrator-neon", agyReviewerModel: "gemini-helium-high",
     name: path.basename(ROOT), base: BR.base, prod: BR.prod, model: "",
     found: pkgs.length > 0,
   };
@@ -205,10 +216,15 @@ async function ask() {
   }
   for (const k of ["model", "name", "base", "prod"]) if (args.values[k] !== undefined) fromFlags[k] = args.values[k];
   if (args.values["agy-model"] !== undefined) fromFlags.agyModel = args.values["agy-model"];
+  if (args.values["agy-pro-model"] !== undefined) fromFlags.agyProModel = args.values["agy-pro-model"];
+  if (args.values["agy-reviewer-model"] !== undefined) fromFlags.agyReviewerModel = args.values["agy-reviewer-model"];
 
   // En --update solo se pregunta lo que aún no tiene respuesta en kit.json (preguntas nuevas del kit).
   const pending = UPDATE ? Object.keys(CHOICES).filter((k) => !(k in fromFlags) && (!previous || previous[k] === undefined)) : null;
-  const interactive = !args.flags.yes && (!UPDATE || pending.length > 0);
+  // Modelos de agy nuevos (dev-agy-pro, reviewer-agy) que aún no tienen respuesta, si agy está activado.
+  const agyActive = (fromFlags.agy ?? previous?.agy) === "si";
+  const textPending = UPDATE && agyActive ? ["agyProModel", "agyReviewerModel"].filter((k) => !(k in fromFlags) && (!previous || previous[k] === undefined)) : [];
+  const interactive = !args.flags.yes && (!UPDATE || pending.length > 0 || textPending.length > 0);
   // Lector de líneas robusto (funciona con teclado y con respuestas por tubería).
   const queue = [];
   const waiters = [];
@@ -218,7 +234,7 @@ async function ask() {
     rl = readline.createInterface({ input: process.stdin, terminal: false });
     rl.on("line", (l) => { const w = waiters.shift(); w ? w(l) : queue.push(l); });
     rl.on("close", () => { closed = true; while (waiters.length) waiters.shift()(""); });
-    if (UPDATE) console.log(`Esta versión del kit tiene ${pending.length === 1 ? "una pregunta nueva" : `${pending.length} preguntas nuevas`}. Lo demás se mantiene como está en .factory/kit.json.`);
+    if (UPDATE) { const nn = pending.length + textPending.length; console.log(`Esta versión del kit tiene ${nn === 1 ? "una pregunta nueva" : `${nn} preguntas nuevas`}. Lo demás se mantiene como está en .factory/kit.json.`); }
     console.log(`Responde con el número (o varios separados por comas). Enter = lo que va entre [corchetes]${det.found && !UPDATE ? ", detectado en tu package.json" : ""}.\n`);
   }
   const prompt = (q) => {
@@ -257,9 +273,13 @@ async function ask() {
     ["base", "Rama a la que irán las PRs"],
     ["prod", "Rama que despliega a producción"],
   ];
-  if (answers.agy === "si") texts.push(["agyModel", "Modelo de agy para dev-agy (agy models)"]);
-  // En --update, de los textos solo se pregunta el modelo de agy si dev-agy se acaba de activar aquí.
-  const askText = (key) => !UPDATE || (key === "agyModel" && pending.includes("agy") && (!previous || previous.agyModel === undefined));
+  if (answers.agy === "si") texts.push(
+    ["agyModel", "Modelo de agy para dev-agy (agy models)"],
+    ["agyProModel", "Modelo de agy para dev-agy-pro, tareas pesadas ('no' = sin dev-agy-pro)"],
+    ["agyReviewerModel", "Modelo de agy para reviewer-agy, segundo revisor de otra familia ('no' = sin reviewer-agy)"]);
+  // En --update, de los textos solo se preguntan los modelos de agy que aún no tienen respuesta en kit.json.
+  const AGY_TEXTS = ["agyModel", "agyProModel", "agyReviewerModel"];
+  const askText = (key) => !UPDATE || (AGY_TEXTS.includes(key) && (!previous || previous[key] === undefined || (key === "agyModel" && pending.includes("agy"))));
   for (const [key, label] of texts) {
     if (key in fromFlags) { answers[key] = fromFlags[key]; continue; }
     const def = base[key] ?? "";
@@ -268,7 +288,18 @@ async function ask() {
     answers[key] = raw || def;
   }
 
-  answers.agyModel ??= fromFlags.agyModel ?? base.agyModel ?? "gemini-pro-orchestrator-neon";
+  // De una instalación anterior a 0.6.0: el único dev-agy usaba gemini-pro-orchestrator-neon por defecto.
+  // Ese modelo pasa a dev-agy-pro y dev-agy toma el nuevo por defecto (salvo que se indique otro).
+  if (UPDATE && previous && previous.agy === "si" && previous.agyProModel === undefined && previous.agyModel === "gemini-pro-orchestrator-neon"
+      && fromFlags.agyModel === undefined && answers.agyModel === "gemini-pro-orchestrator-neon") {
+    answers.agyModel = "gemini-helium-high";
+    if (fromFlags.agyProModel === undefined && answers.agyProModel === undefined) answers.agyProModel = "gemini-pro-orchestrator-neon";
+    say("~", "dev-agy pasa a gemini-helium-high y gemini-pro-orchestrator-neon queda para dev-agy-pro (cámbialo con --agy-model / --agy-pro-model)");
+  }
+  answers.agyModel ??= fromFlags.agyModel ?? base.agyModel ?? "gemini-helium-high";
+  answers.agyProModel ??= fromFlags.agyProModel ?? base.agyProModel ?? "gemini-pro-orchestrator-neon";
+  answers.agyReviewerModel ??= fromFlags.agyReviewerModel ?? base.agyReviewerModel ?? "gemini-helium-high";
+  for (const k of ["agyProModel", "agyReviewerModel"]) if (!String(answers[k] || "").trim() || /^no$/i.test(String(answers[k]).trim())) answers[k] = "no";
   let moveLegacy = !!args.flags["move-legacy"];
   if (interactive && !UPDATE && !moveLegacy && legacyFound().length) {
     console.log(`\nHay agentes que no son de la fábrica: ${legacyFound().join(", ")}`);
@@ -299,7 +330,7 @@ function summary(a) {
     `Monorepo: ${label("monorepo", a.monorepo)}`,
     `Entrega: ${label("entrega", a.entrega)}`,
     `Confirmar antes de cada PR: ${label("confirmar", a.confirmar)}`,
-    `dev-agy: ${a.agy === "si" ? `sí (modelo ${a.agyModel})` : "no"}`,
+    `Agentes con agy: ${a.agy === "si" ? `dev-agy (${a.agyModel}) · dev-agy-pro (${a.agyProModel}) · reviewer-agy (${a.agyReviewerModel})` : "no"}`,
     `Nombre: ${a.name}   Modelo: ${a.model || "(por defecto)"}   Rama PRs: ${a.base}   Rama producción: ${a.prod}`,
   ];
 }
@@ -308,7 +339,7 @@ function summary(a) {
 function tagsOf(a) {
   const t = new Set();
   for (const k of ["frontend", "backend", "db", "deploy"]) for (const v of a[k]) t.add(`${{ frontend: "fe", backend: "be", db: "db", deploy: "deploy" }[k]}:${v}`);
-  t.add(`orm:${a.orm}`); t.add(`e2e:${a.e2e}`); t.add(`pm:${a.pm}`); t.add(`monorepo:${a.monorepo}`); t.add(`agy:${a.agy || "no"}`);
+  t.add(`orm:${a.orm}`); t.add(`e2e:${a.e2e}`); t.add(`pm:${a.pm}`); t.add(`monorepo:${a.monorepo}`); t.add(`agy:${a.agy || "no"}`); t.add(`agypro:${a.agy === "si" && a.agyProModel !== "no" ? "si" : "no"}`); t.add(`agyrev:${a.agy === "si" && a.agyReviewerModel !== "no" ? "si" : "no"}`);
   return t;
 }
 function makeRender(a) {
@@ -322,11 +353,13 @@ function makeRender(a) {
     INSTALL: pm.install, RUN: pm.run, TEST_TARGETED: a.monorepo === "yes" ? pm.mono : pm.single,
     E2E_CMD: E2E_CMD[a.e2e], MONOREPO: a.monorepo === "yes" ? "sí" : "no",
     STACK_NOTES: summary(a).slice(0, 8).map((l) => `- ${l}`).join("\n"),
-    ENTREGA: a.entrega, CONFIRMAR: a.confirmar === "si" ? "sí" : "no", AGY_MODEL: a.agyModel || "gemini-pro-orchestrator-neon",
+    ENTREGA: a.entrega, CONFIRMAR: a.confirmar === "si" ? "sí" : "no", AGY_MODEL: a.agyModel || "gemini-helium-high", AGY_PRO_MODEL: a.agyProModel, AGY_REV_MODEL: a.agyReviewerModel,
   };
   return (text) => {
     let out = a.model ? text : text.replace(/^model: \{\{MODEL\}\}\r?\n/gm, "");
     for (const [k, v] of Object.entries(vars)) out = out.replaceAll(`{{${k}}}`, v);
+    // Bloques condicionales dentro de una misma línea: <!-- >>> when:x -->texto<!-- <<< when:x -->
+    out = out.replace(/<!-- >>> when:([\w:|.-]+) -->([^\n]*?)<!-- <<< when:\1 -->/g, (_, c, body) => (c.split("|").some((x) => tags.has(x)) ? body : ""));
     const kept = [];
     const stack = [];
     for (const line of out.split("\n")) {
@@ -425,31 +458,51 @@ const render = makeRender(answers);
 console.log(`\nCopiando...\n`);
 if (!UPDATE && doMove) moveLegacy();
 const keptModels = {};
-for (const f of walk(path.join(TPL, "opencode"))) {
-  const dst = path.join(ROOT, ".opencode", path.relative(path.join(TPL, "opencode"), f));
-  // dev-agy y sus reglas solo si se eligió; si se quitó, se borran del proyecto.
-  if (answers.agy !== "si" && /(agents[\\/]dev-agy|references[\\/]agy-reglas)\.md$/.test(f)) {
-    if (fs.existsSync(dst)) { fs.rmSync(dst); say("-", `${path.relative(ROOT, dst)} (dev-agy desactivado)`); }
-    continue;
-  }
-  let content = render(fs.readFileSync(f, "utf8"));
-  // Agentes: se conserva el `model:` que ya tenga cada uno en el proyecto, salvo que pases --model.
-  const isAgent = path.basename(path.dirname(f)) === "agents" && f.endsWith(".md");
-  if (isAgent && args.values.model === undefined && fs.existsSync(dst)) {
+// Agentes: se conserva el `model:` que ya tenga cada uno en el proyecto, salvo que pases --model.
+function placeAgent(dst, content) {
+  if (args.values.model === undefined && fs.existsSync(dst)) {
     const cur = fs.readFileSync(dst, "utf8").match(/^model:\s*(\S.*?)\s*$/m);
     if (cur) {
       const line = `model: ${cur[1]}`;
       content = /^model:.*$/m.test(content) ? content.replace(/^model:.*$/m, line) : content.replace(/^(mode:.*)$/m, `$1\n${line}`);
-      keptModels[path.basename(f, ".md")] = cur[1];
+      keptModels[path.basename(dst, ".md")] = cur[1];
     }
   }
   placeKit(dst, content);
+}
+for (const f of walk(path.join(TPL, "opencode"))) {
+  const dst = path.join(ROOT, ".opencode", path.relative(path.join(TPL, "opencode"), f));
+  // Agentes con agy: solo los elegidos; los que se quitan se borran del proyecto.
+  const agyOn = answers.agy === "si", proOn = agyOn && answers.agyProModel !== "no", revOn = agyOn && answers.agyReviewerModel !== "no";
+  const drop = (file, why) => { if (fs.existsSync(file)) { fs.rmSync(file); say("-", `${path.relative(ROOT, file)} (${why})`); } };
+  if (/agents[\\/]dev-agy\.md$/.test(f)) {
+    const tpl = render(fs.readFileSync(f, "utf8"));
+    const pro = path.join(path.dirname(dst), "dev-agy-pro.md");
+    if (!agyOn) { drop(dst, "agy desactivado"); drop(pro, "agy desactivado"); continue; }
+    placeAgent(dst, tpl.replaceAll("{{AGY_AGENT}}", "dev-agy").replaceAll("{{AGY_AGENT_MODEL}}", answers.agyModel)
+      .replaceAll("{{AGY_AGENT_DESC}}", "Dev externo de la AI Factory con Antigravity CLI (agy). Para las tareas que reparto.md o el dueño le asignen. Es un puente - no programa - lanza agy con el encargo en la carpeta de la tarea, espera, devuelve su informe y, cuando se lo piden, hace push y crea la PR con un script que bloquea ramas protegidas."));
+    if (proOn) placeAgent(pro, tpl.replaceAll("{{AGY_AGENT}}", "dev-agy-pro").replaceAll("{{AGY_AGENT_MODEL}}", answers.agyProModel)
+      .replaceAll("{{AGY_AGENT_DESC}}", "Dev externo de la AI Factory con Antigravity CLI (agy) y un modelo más potente. Para las tareas más pesadas, según reparto.md o el dueño. Es un puente - no programa - lanza agy con el encargo en la carpeta de la tarea, espera, devuelve su informe y, cuando se lo piden, hace push y crea la PR con un script que bloquea ramas protegidas."));
+    else drop(pro, "dev-agy-pro desactivado");
+    continue;
+  }
+  if (/agents[\\/]reviewer-agy\.md$/.test(f) || /references[\\/]agy-revision\.md$/.test(f)) {
+    if (!revOn) { drop(dst, "reviewer-agy desactivado"); continue; }
+  }
+  if (/references[\\/]agy-reglas\.md$/.test(f) && !agyOn) { drop(dst, "agy desactivado"); continue; }
+  let content = render(fs.readFileSync(f, "utf8"));
+  if (path.basename(path.dirname(f)) === "agents" && f.endsWith(".md")) placeAgent(dst, content);
+  else placeKit(dst, content);
 }
 for (const f of ["README.md", "DRILL.md"]) placeKit(path.join(ROOT, ".factory", f), render(fs.readFileSync(path.join(TPL, "factory", f), "utf8")));
 for (const f of ["main-only.mjs", "clean-task.mjs", "metricas.mjs"]) placeKit(path.join(ROOT, ".factory", "bin", f), fs.readFileSync(path.join(TPL, "factory", "bin", f), "utf8"));
 if (answers.agy === "si") {
   placeKit(path.join(ROOT, ".factory", "bin", "agy-dev.mjs"), fs.readFileSync(path.join(TPL, "factory", "bin", "agy-dev.mjs"), "utf8"));
-  placeKit(path.join(ROOT, ".factory", "agy-permisos.json"), fs.readFileSync(path.join(TPL, "factory", "agy-permisos.json"), "utf8"));
+  const jsonPath = (p) => JSON.stringify(p).slice(1, -1); // ruta absoluta escapada para JSON (barras de Windows)
+  const agyRef = fs.readFileSync(path.join(TPL, "factory", "agy-permisos.json"), "utf8")
+    .replaceAll("{{ROOT_JSON}}", jsonPath(ROOT)).replaceAll("{{WORKTREES_JSON}}", jsonPath(path.resolve(ROOT, "..", `${answers.name}.worktrees`)));
+  placeKit(path.join(ROOT, ".factory", "agy-permisos.json"), agyRef);
+  if (!args.flags["sin-config-agy"]) mergeAgySettings(JSON.parse(agyRef));
 } else for (const f of [path.join(".factory", "bin", "agy-dev.mjs"), path.join(".factory", "agy-permisos.json")]) {
   if (fs.existsSync(path.join(ROOT, f))) { fs.rmSync(path.join(ROOT, f)); say("-", `${f} (dev-agy desactivado)`); }
 }
@@ -468,6 +521,40 @@ if (!UPDATE) {
   gitignore();
   const left = legacyFound();
   if (left.length) say("!", `Siguen agentes que no son de la fábrica (opencode los carga): ${left.join(", ")}`);
+}
+
+// Fusiona en la configuración GLOBAL de agy lo que necesita la fábrica: confianza en la carpeta del
+// proyecto y en la de sus worktrees, y las reglas deny/allow. Solo añade (nunca quita nada tuyo) y guarda
+// una copia de seguridad antes de cambiar el archivo. agy solo lee permisos y confianza de ahí.
+function mergeAgySettings(ref) {
+  const file = path.join(os.homedir(), ".gemini", "antigravity-cli", "settings.json");
+  let cur = {};
+  if (fs.existsSync(file)) {
+    try { cur = JSON.parse(fs.readFileSync(file, "utf8")); }
+    catch { say("!", `No toco ${file}: no es un JSON válido. Copia a mano lo de .factory/agy-permisos.json.`); return; }
+  }
+  const key = (s) => (process.platform === "win32" ? String(s).toLowerCase().replace(/\//g, "\\") : String(s));
+  const added = [];
+  const union = (target, items, label) => {
+    const have = new Set(target.map(key));
+    for (const it of items) if (!have.has(key(it))) { target.push(it); have.add(key(it)); added.push(`${label} ${it}`); }
+  };
+  cur.trustedWorkspaces = Array.isArray(cur.trustedWorkspaces) ? cur.trustedWorkspaces : [];
+  union(cur.trustedWorkspaces, ref.trustedWorkspaces, "trustedWorkspaces +");
+  cur.permissions = cur.permissions && typeof cur.permissions === "object" ? cur.permissions : {};
+  for (const list of ["deny", "allow"]) {
+    cur.permissions[list] = Array.isArray(cur.permissions[list]) ? cur.permissions[list] : [];
+    union(cur.permissions[list], ref.permissions[list], `permissions.${list} +`);
+  }
+  if (!added.length) { say("=", `${file} (agy ya tenía lo necesario)`); return; }
+  if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.ai-factory.bak`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(cur, null, 2) + "\n");
+  const n = (pre) => added.filter((a) => a.startsWith(pre)).length;
+  say("~", `${file} (copia en settings.json.ai-factory.bak)`);
+  for (const a of added.filter((x) => x.startsWith("trustedWorkspaces"))) console.log(`      ${a}`);
+  if (n("permissions.deny")) console.log(`      permissions.deny + ${n("permissions.deny")} reglas`);
+  if (n("permissions.allow")) console.log(`      permissions.allow + ${n("permissions.allow")} reglas`);
 }
 
 // Reparto de agentes: archivo del proyecto. Se crea si falta (también en --update); nunca se pisa.

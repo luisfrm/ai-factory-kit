@@ -10,7 +10,10 @@ Una fábrica de desarrollo con agentes de opencode V2 sobre un repositorio git:
 - `orchestrator` (primario): habla con el dueño, convierte issues en tareas, prepara ramas, delega, registra sesiones, abre PRs.
 - `dev` / `dev-pro` (subagentes): una tarea = una rama. Modo directo en la carpeta principal (por defecto) o paralelo en su worktree. TDD. Push de su rama y su PR cuando el orquestador lo pida.
 <!-- >>> when:agy:si -->
-- `dev-agy` (subagente puente): la tarea la hace Antigravity CLI (agy) a través de `.factory/bin/agy-dev.mjs`. Solo si el dueño lo pide. agy sigue `references/agy-reglas.md`.
+- `dev-agy`<!-- >>> when:agypro:si --> y `dev-agy-pro`<!-- <<< when:agypro:si --> (subagentes puente): la tarea la hace Antigravity CLI (agy) a través de `.factory/bin/agy-dev.mjs`, con el modelo de cada uno. agy sigue `references/agy-reglas.md`.
+<!-- >>> when:agyrev:si -->
+- `reviewer-agy` (subagente puente): segundo revisor ciego con agy, de otra familia de modelos; agy sigue `references/agy-revision.md` en solo lectura.
+<!-- <<< when:agyrev:si -->
 <!-- <<< when:agy:si -->
 - `reviewer` (subagente): revisión ciega; sesión nueva por tarea y la misma sesión para sus re-revisiones. No edita.
 - `integrator` (subagente): en la carpeta principal verifica ramas (migraciones locales, suite, e2e) o las une en una rama de entrega cuando el dueño quiere una sola PR.
@@ -21,7 +24,7 @@ Una fábrica de desarrollo con agentes de opencode V2 sobre un repositorio git:
 
 Cada cosa tiene un dueño. Si te toca algo que no está en tu columna, no lo intentes ni busques otra vía: dilo en tu informe y el orquestador se lo pide a quien toca.
 
-| | dev / dev-pro | integrator | reviewer | orchestrator | dev-agy | po |
+| | dev / dev-pro | integrator | reviewer (y reviewer-agy) | orchestrator | dev-agy (y dev-agy-pro) | po |
 |---|---|---|---|---|---|---|
 | Instalar dependencias, lint, typecheck, tests dirigidos | sí | sí | sí | no | no (lo hace agy) | no |
 | Suite completa, migraciones locales, e2e (scripts del perfil con guardia) | solo en modo directo | sí (verificar y unir) | no | no | no (lo hace agy; si no, el integrador) | no |
