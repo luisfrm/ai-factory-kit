@@ -4,6 +4,7 @@
 //   node .factory/bin/agy-dev.mjs wait   --tarea <t> --ronda <n> [--max <segundos>]
 //   node .factory/bin/agy-dev.mjs pr     --tarea <t> --base <rama> --title "<título>" --body-file <archivo> [--aceptar <archivo,...>] [--metricas <archivo>]
 //   node .factory/bin/agy-dev.mjs estado --tarea <t>
+//   node .factory/bin/agy-dev.mjs permisos
 //
 // run    lanza agy en la carpeta de la tarea (la principal o su worktree), espera a que termine y muestra su
 //        respuesta: UNA sola llamada por ronda. agy corre como proceso aparte: si la terminal que esperaba se
@@ -15,6 +16,9 @@
 // pr     comprueba que todo está commiteado, hace push de la rama de la tarea (nunca --force, nunca a ramas
 //        protegidas) y crea o actualiza su PR (nunca contra main/master ni la rama de producción).
 // estado muestra lo que se sabe de la tarea (carpeta, modelo, conversación, rondas).
+// permisos comprueba la configuración global de agy contra este proyecto: confianza y escritura en la carpeta
+//        y en la de worktrees, los comandos del perfil (y db:generate) en "allow", y que nada en "allow" deje
+//        pasar lo prohibido (db:migrate, db:push, db:seed, dev, push, PRs, despliegues). Solo lee; lo usa /auditar.
 //
 // Se ejecuta siempre desde la carpeta principal del proyecto. Lo que guarda va a .factory/state/agy/.
 //
@@ -152,6 +156,41 @@ function checkFileGrants(ruta) {
   return ok ? null : `${SETTINGS} no da a agy permiso de leer y escribir en ${ruta}. Añade en "permissions": { "allow": [...] } la línea ${grantLine(grantFor(ruta))} (ver .factory/agy-permisos.json).`;
 }
 
+// Comandos: agy compara cada regla command(...) con el principio del comando, palabra a palabra
+// ("pnpm test" no cubre "pnpm test:all"). Lo que no está en allow se deniega solo en modo sin interfaz.
+const RUNNER = { pnpm: "pnpm", npm: "npm run", yarn: "yarn", bun: "bun run" }[kitValue("pm")] || "pnpm";
+const words = (c) => String(c).trim().split(/\s+/).filter(Boolean);
+function ruleCovers(rule, command) {
+  const m = String(rule).match(/^command\((.*)\)$/);
+  if (!m) return false;
+  const r = words(m[1]), c = words(command);
+  if (!r.length || (r.length === 1 && r[0] === "*")) return true;
+  return r.length <= c.length && r.every((w, i) => w === "*" || w === c[i]);
+}
+function agyAllows(cfg, command) {
+  const p = cfg.permissions || {};
+  if ((p.deny || []).some((r) => ruleCovers(r, command))) return false;
+  return (p.allow || []).some((r) => ruleCovers(r, command));
+}
+// Los comandos que agy necesita: los del perfil (hasta el primer <marcador>) y db:generate si existe.
+function projectCommands() {
+  const out = [];
+  for (const k of ["instalar", "lint", "typecheck", "tests_dirigidos", "suite_completa", "e2e", "migraciones_aplicar_local"]) {
+    const v = profileValue(k);
+    if (!v || /TODO|VERIFICAR|CREAR|no existe|no aplica/i.test(v)) continue;
+    const w = []; for (const x of words(v)) { if (x.includes("<")) break; w.push(x); }
+    if (w.length) out.push({ clave: k, comando: w.join(" ") });
+  }
+  try {
+    const scripts = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).scripts || {};
+    if (scripts["db:generate"]) out.push({ clave: "db:generate", comando: `${RUNNER} db:generate` });
+  } catch {}
+  return out;
+}
+function checkCommandGrants(cfg) {
+  return projectCommands().filter((x) => !agyAllows(cfg, x.comando));
+}
+
 // ---------- run ----------
 async function run() {
   const t = tarea(), n = ronda();
@@ -190,6 +229,10 @@ async function run() {
   if (meta.rol === "revisor") meta[`foto_${n}`] = { head: git(ruta, "rev-parse", "HEAD").stdout.trim(), sucios: dirtyFiles(ruta) };
   const aviso = checkFileGrants(ruta);
   if (aviso) console.log(`AVISO: ${aviso} Sin eso, agy deniega leer el encargo y termina sin hacer nada.`);
+  try {
+    const faltan = checkCommandGrants(JSON.parse(fs.readFileSync(SETTINGS, "utf8")));
+    if (faltan.length) console.log(`AVISO: agy no tiene permitido ${faltan.map((x) => `"${x.comando}"`).join(", ")} (perfil: ${faltan.map((x) => x.clave).join(", ")}): los denegará y no podrá comprobarlo. Detalle: node .factory/bin/agy-dev.mjs permisos`);
+  } catch {}
   const pid = launchAgy(args, ruta, p.out, p.log);
   await sleep(300);
   fs.writeFileSync(p.pid, JSON.stringify({ pid, inicio: new Date().toISOString() }) + "\n");
@@ -334,8 +377,45 @@ function estado() {
   }
 }
 
+// ---------- permisos ----------
+function permisos() {
+  let cfg;
+  try { cfg = JSON.parse(fs.readFileSync(SETTINGS, "utf8")); }
+  catch { console.log(`FALTA ${SETTINGS} (no existe o no es JSON válido).\nArreglo: ai-factory-kit <ruta del proyecto> --update`); process.exit(1); }
+  const name = kitValue("name") || path.basename(ROOT);
+  const wt = path.resolve(ROOT, "..", `${name}.worktrees`);
+  const problems = [];
+  const ok = (m) => console.log(`OK      ${m}`);
+  const bad = (tipo, m, arreglo) => { problems.push(m); console.log(`${tipo.padEnd(7)} ${m}\n        Arreglo: ${arreglo}`); };
+  const under = (p, dir) => { const a = norm(p), b = norm(String(dir).replace(/\//g, path.sep)); return a === b || a.startsWith(b + path.sep); };
+  console.log(`Configuración de agy: ${SETTINGS}\nProyecto: ${ROOT}\n`);
+  for (const dir of [ROOT, wt]) {
+    if ((cfg.trustedWorkspaces || []).some((t) => under(dir, t))) ok(`confía en ${dir}`);
+    else bad("FALTA", `"trustedWorkspaces" no incluye ${dir}`, "ai-factory-kit <ruta del proyecto> --update (lo añade solo)");
+    const grant = (cfg.permissions?.allow || []).some((g) => { const m = String(g).match(/^write_file\((.+)\)$/); return m && (m[1] === "*" || under(dir, m[1])); });
+    if (grant) ok(`puede leer y escribir en ${dir}`);
+    else bad("FALTA", `"permissions.allow" no tiene ${grantLine(dir)}`, "ai-factory-kit <ruta del proyecto> --update (lo añade solo)");
+  }
+  const cmds = projectCommands();
+  if (!cmds.length) console.log("AVISO   el perfil no tiene comandos rellenos (TODO/VERIFICAR): no puedo comprobar los comandos.");
+  for (const x of cmds) {
+    if (agyAllows(cfg, x.comando)) ok(`puede ejecutar "${x.comando}" (${x.clave})`);
+    else bad("FALTA", `no puede ejecutar "${x.comando}" (${x.clave})`, `si es un script del contrato, ai-factory-kit <ruta del proyecto> --update; si no, renómbralo al del contrato (/auditar) o añade "command(${x.comando})" a "permissions.allow"`);
+  }
+  const prohibidos = [`${RUNNER} db:migrate`, `${RUNNER} db:push`, `${RUNNER} db:seed`, `${RUNNER} dev`, "git push", "gh pr create", "wrangler deploy", "wrangler secret put", "vercel deploy", "printenv"];
+  for (const c of prohibidos) {
+    if (agyAllows(cfg, c)) {
+      const regla = (cfg.permissions?.allow || []).find((r) => ruleCovers(r, c));
+      bad("PELIGRO", `"${c}" está permitido para agy (por la regla "${regla}")`, `quita o acota esa regla en "permissions.allow" o añade "command(${c})" a "permissions.deny"`);
+    }
+  }
+  console.log(problems.length ? `\n${problems.length} problema(s).` : "\nTodo en orden.");
+  process.exit(problems.length ? 1 : 0);
+}
+
 if (cmd === "run") await run();
 else if (cmd === "wait") await wait();
 else if (cmd === "pr") pr();
 else if (cmd === "estado") estado();
-else fail("uso: agy-dev.mjs run|wait|pr|estado ... (mira la cabecera del archivo)");
+else if (cmd === "permisos") permisos();
+else fail("uso: agy-dev.mjs run|wait|pr|estado|permisos ... (mira la cabecera del archivo)");

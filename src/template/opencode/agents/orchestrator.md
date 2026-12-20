@@ -50,6 +50,9 @@ permissions:
   - { action: shell, resource: "date *", effect: allow }
   - { action: shell, resource: "node .factory?bin?clean-task.mjs *", effect: allow }
   - { action: shell, resource: "node .factory?bin?metricas.mjs *", effect: allow }
+  # >>> when:agy:si
+  - { action: shell, resource: "node .factory?bin?agy-dev.mjs permisos", effect: allow }
+  # <<< when:agy:si
   - { action: edit, resource: "*.factory?reparto.md", effect: allow }
   - { action: shell, resource: "git -C * push*", effect: deny }
   - { action: shell, resource: "git -C * commit*", effect: deny }

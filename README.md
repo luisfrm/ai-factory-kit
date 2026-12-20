@@ -73,7 +73,7 @@ Además, el orquestador usa `explore` (viene con opencode) para investigar el c�
 | `/story <idea>` | El PO crea los issues |
 | `/feature <issues>` | Ciclo completo. Opciones: `--paralelo` (worktrees), `--dev` / `--pro` / `--agy` / `--agy-pro` (forzar agente), `--una-pr`, `--sin-pr`, `--base <rama>`, `--rama <rama de entrega>` |
 | `/status` | Estado de las tareas y PRs, y lo que espera de ti; limpia lo ya mergeado |
-| `/auditar` | Revisa el proyecto contra el estándar de la fábrica (scripts, AGENTS.md, `opencode.jsonc`, perfil) y propone ajustes |
+| `/auditar` | Revisa el proyecto contra el estándar de la fábrica (scripts, AGENTS.md, `opencode.jsonc`, perfil, repo y, con agy, sus permisos) y propone ajustes |
 | `/reparto` | Adapta `.factory/reparto.md` (señales de complejidad → agente) a tu proyecto |
 | `/audit-agents-perform` | Qué agente y modelo trabaja mejor según complejidad, tipo y riesgo, y qué cambiar en el reparto |
 | `/versus <agentes> <issue>` | La misma tarea a varios agentes, revisión ciega y comparación. Con `--sintetica <tipo>`, sobre una tarea inventada que no se entrega |
@@ -324,9 +324,9 @@ Lista de modelos disponibles: `agy models`.
 
 **Configuración de agy (automática).** agy no obedece los permisos de opencode y solo lee permisos y confianza de su configuración global; un repositorio no puede declararse de confianza a sí mismo. Por eso el instalador, en la instalación y en cada `--update`, añade a `~/.gemini/antigravity-cli/settings.json` (en Windows `C:\Users\<tú>\.gemini\antigravity-cli\settings.json`):
 - `trustedWorkspaces`: la carpeta del proyecto y `<proyecto>.worktrees`. Sin esto, en un worktree agy no puede ni leer el encargo;
-- las reglas `deny` y `allow` de `.factory/agy-permisos.json`: no `git push`, no `gh`, no despliegues, no secretos, no servidores de desarrollo; sí git local y tests.
+- las reglas `deny` y `allow` de `.factory/agy-permisos.json`: no `git push`, no `gh`, no despliegues, no secretos, no servidores de desarrollo. Sí: git local, instalar, tests dirigidos y los scripts del contrato de tu gestor de paquetes (`lint`, `typecheck`, `test:all`, `test:e2e` y, si hay base de datos, `db:generate` y `db:migrate:local`). `db:migrate`, `db:push` y `db:seed*`, nunca.
 
-Solo añade, nunca quita lo tuyo, y antes de cambiar el archivo deja una copia en `settings.json.ai-factory.bak`. Con `--sin-config-agy` no lo toca. El tiempo máximo de cada ronda está en el perfil (`agy_timeout`, 90 minutos por defecto).
+Solo añade, nunca quita lo tuyo, y antes de cambiar el archivo deja una copia en `settings.json.ai-factory.bak`. Con `--sin-config-agy` no lo toca. Para comprobarla en cualquier momento: `node .factory/bin/agy-dev.mjs permisos`, en la carpeta del proyecto (también lo hace `/auditar`). El tiempo máximo de cada ronda está en el perfil (`agy_timeout`, 90 minutos por defecto).
 
 **Sistemas operativos.** En Windows lanza agy con PowerShell en una consola oculta, para que sus comandos no abran ventanas; en Linux y macOS, como proceso independiente. Si la espera se corta (por ejemplo, cierras opencode), agy sigue trabajando y el puente recoge el resultado después sin relanzarlo.
 
@@ -385,6 +385,7 @@ La fábrica está en el repositorio: quien lo clona ya la tiene. En cada PC hace
 | `Permission denied: shell` al orquestador o al revisor con `pnpm test:all` | No es su trabajo: lo hacen el dev en directo o el integrador | Nada; el orquestador se lo pide a quien toca. Si insiste, actualiza el kit |
 | `Permission denied` con `cmd ; echo ; cat …` | opencode comprueba cada parte de un comando compuesto | El agente debe usar un comando por llamada y `read` para leer archivos |
 | `dev-agy` vuelve BLOCKED con `read_file … auto-denied` | La carpeta no es de confianza para agy (típico en worktrees) | `ai-factory-kit <ruta> --update` (añade `trustedWorkspaces`) y repite la prueba de agy |
+| agy no puede ejecutar `test:all`, `test:e2e` o `db:generate` (`denied_actions`) | Faltan en la lista `allow` de agy (antes de 0.6.1) o el script no usa el nombre del contrato | `node .factory/bin/agy-dev.mjs permisos` dice qué falta y cómo arreglarlo. Normalmente: `ai-factory-kit <ruta> --update`; si el script se llama distinto, crea el alias del contrato (`/auditar` te lo propone) y repite |
 | Se abren ventanas de PowerShell con agy | Versión antigua del puente | Actualiza el kit |
 | `--update` no instala los agentes de agy | `kit.json` tiene `"agy": "no"` | `ai-factory-kit <ruta> --update --agy si` |
 | Los devs no pueden abrir PRs contra `main` | `kit.json` tiene otra rama base | `--update --base main --prod main` |

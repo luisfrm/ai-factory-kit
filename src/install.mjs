@@ -501,8 +501,10 @@ if (answers.agy === "si") {
   const jsonPath = (p) => JSON.stringify(p).slice(1, -1); // ruta absoluta escapada para JSON (barras de Windows)
   const agyRef = fs.readFileSync(path.join(TPL, "factory", "agy-permisos.json"), "utf8")
     .replaceAll("{{ROOT_JSON}}", jsonPath(ROOT)).replaceAll("{{WORKTREES_JSON}}", jsonPath(path.resolve(ROOT, "..", `${answers.name}.worktrees`)));
-  placeKit(path.join(ROOT, ".factory", "agy-permisos.json"), agyRef);
-  if (!args.flags["sin-config-agy"]) mergeAgySettings(JSON.parse(agyRef));
+  const agyPerms = JSON.parse(agyRef);
+  agyPerms.permissions.allow.push(...agyCommands(answers).map((c) => `command(${c})`));
+  placeKit(path.join(ROOT, ".factory", "agy-permisos.json"), JSON.stringify(agyPerms, null, 2) + "\n");
+  if (!args.flags["sin-config-agy"]) mergeAgySettings(agyPerms);
 } else for (const f of [path.join(".factory", "bin", "agy-dev.mjs"), path.join(".factory", "agy-permisos.json")]) {
   if (fs.existsSync(path.join(ROOT, f))) { fs.rmSync(path.join(ROOT, f)); say("-", `${f} (dev-agy desactivado)`); }
 }
@@ -521,6 +523,24 @@ if (!UPDATE) {
   gitignore();
   const left = legacyFound();
   if (left.length) say("!", `Siguen agentes que no son de la fábrica (opencode los carga): ${left.join(", ")}`);
+}
+
+// Comandos del proyecto que agy puede ejecutar en modo sin interfaz (lo que no está en allow se deniega).
+// Los del gestor de paquetes elegido y los scripts del contrato: test:all, test:e2e y db:migrate:local llevan
+// la guardia (fallan en un worktree); db:migrate, db:push y db:seed* no se permiten nunca.
+function agyCommands(a) {
+  const run = PM[a.pm].run; // "pnpm", "npm run", "yarn", "bun run"
+  const base = {
+    pnpm: ["pnpm install", "pnpm test", "pnpm --filter", "pnpm exec vitest", "pnpm exec tsc", "pnpm exec eslint"],
+    npm: ["npm ci", "npm install", "npm test", "npm run test", "npx vitest", "npx tsc", "npx eslint"],
+    yarn: ["yarn install", "yarn test", "yarn workspace", "yarn vitest", "yarn tsc", "yarn eslint"],
+    bun: ["bun install", "bun test", "bun run test", "bun --filter", "bunx vitest", "bunx tsc", "bunx eslint"],
+  }[a.pm];
+  const scripts = ["lint", "typecheck", "test:all"];
+  if (a.e2e !== "none") scripts.push("test:e2e");
+  const hasDb = (v) => [].concat(v || []).flatMap((x) => String(x).split(",")).some((x) => x && x !== "none");
+  if (hasDb(a.db) || hasDb(a.orm)) scripts.push("db:generate", "db:migrate:local");
+  return [...base, ...scripts.map((x) => `${run} ${x}`)];
 }
 
 // Fusiona en la configuración GLOBAL de agy lo que necesita la fábrica: confianza en la carpeta del

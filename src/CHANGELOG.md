@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.6.1
+- **agy puede ejecutar los scripts del contrato:** la lista `allow` de agy se genera según el gestor de paquetes (antes, fija a pnpm) e incluye `lint`, `typecheck`, `test:all`, `test:e2e` (si hay e2e) y `db:generate` / `db:migrate:local` (si hay base de datos u ORM). `db:migrate`, `db:push` y `db:seed*` siguen denegados. En proyectos ya instalados, `--update` los añade a la configuración global de agy.
+- **`/auditar` revisa también agy:** nuevo `node .factory/bin/agy-dev.mjs permisos` (solo lee), que compara la configuración global de agy con el proyecto: confianza y escritura en la carpeta y en la de worktrees, cada comando del perfil (y `db:generate`) permitido, y que ninguna regla de `allow` deje pasar lo prohibido (`db:migrate`, `db:push`, `db:seed`, `dev`, push, PRs, despliegues, `printenv`). `/auditar` lo ejecuta y lo incluye como hallazgos, con la propuesta de alias del contrato en vez de reglas sueltas; la configuración global queda como pendiente del dueño. Nueva sección 6 en `estandar-proyecto.md` y fila 30j en el simulacro.
+- **Aviso antes de cada ronda de agy** si algún comando del perfil no le está permitido (antes solo avisaba de las carpetas).
+
 ## 0.6.0
 - **README.md en la raíz:** documentación completa (flujo, agentes, comandos, instalación, conceptos, agy, actualización, otra PC, problemas frecuentes, el kit por dentro). Sustituye al README de `src/`.
 - **Paquete:** el kit es ahora un paquete con `package.json` en la raíz (la versión vive ahí; ya no hay `VERSION`) y todo el contenido en `src/`. Comando `ai-factory-kit` (`pnpm link --global` una vez en la carpeta del kit) o `pnpm factory <ruta>` desde la carpeta del kit; ya no hace falta `node <ruta-del-kit>/install.mjs`. Las rutas relativas se toman desde donde lanzas el comando.

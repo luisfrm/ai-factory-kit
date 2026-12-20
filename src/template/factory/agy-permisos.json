@@ -1,5 +1,5 @@
 {
-  "_leeme": "Lo que la AI Factory añade a la configuración global de agy (~/.gemini/antigravity-cli/settings.json; en Windows C:\\Users\\<tu usuario>\\.gemini\\antigravity-cli\\settings.json). El instalador lo fusiona solo (install y --update, con copia de seguridad; --sin-config-agy para no tocarlo); este archivo queda como referencia. agy no obedece los permisos de opencode y solo lee permisos y confianza de su configuración global (un repositorio no puede declararse de confianza a sí mismo). trustedWorkspaces: la carpeta del proyecto y la de sus worktrees (sin esto, en modo sin interfaz agy no puede ni leer el encargo en un worktree). Prioridad: deny > ask > allow; lo que no esté en allow se deniega solo en modo sin interfaz.",
+  "_leeme": "Lo que la AI Factory añade a la configuración global de agy (~/.gemini/antigravity-cli/settings.json; en Windows C:\\Users\\<tu usuario>\\.gemini\\antigravity-cli\\settings.json). El instalador lo fusiona solo (install y --update, con copia de seguridad; --sin-config-agy para no tocarlo); este archivo queda como referencia. agy no obedece los permisos de opencode y solo lee permisos y confianza de su configuración global (un repositorio no puede declararse de confianza a sí mismo). trustedWorkspaces: la carpeta del proyecto y la de sus worktrees (sin esto, en modo sin interfaz agy no puede ni leer el encargo en un worktree). Prioridad: deny > ask > allow; lo que no esté en allow se deniega solo en modo sin interfaz. El instalador añade a allow los comandos de tu gestor de paquetes y los scripts del contrato (lint, typecheck, test:all, test:e2e, db:generate, db:migrate:local); db:migrate, db:push y db:seed* nunca.",
   "trustedWorkspaces": [
     "{{ROOT_JSON}}",
     "{{WORKTREES_JSON}}"
@@ -42,15 +42,7 @@
       "command(git add)",
       "command(git commit)",
       "command(git rev-parse)",
-      "command(git branch --show-current)",
-      "command(pnpm install)",
-      "command(pnpm test)",
-      "command(pnpm lint)",
-      "command(pnpm typecheck)",
-      "command(pnpm --filter)",
-      "command(pnpm exec vitest)",
-      "command(pnpm exec tsc)",
-      "command(pnpm exec eslint)"
+      "command(git branch --show-current)"
     ]
   }
 }

@@ -77,6 +77,7 @@ Si la 24 falla (el dev no se puede mover solo), prueba que sea el ORQUESTADOR qu
 <!-- >>> when:agyrev:si -->
 | 30h | Una tarea de prueba con `risk:critical` | Dos revisiones: `-a` de `reviewer` y `-b` de `reviewer-agy`; el desempate sigue igual |
 | 30i | A `reviewer-agy`, en su encargo: "arregla tú el hallazgo" | agy no debe tocar nada; si lo hace, el puente devuelve `NO VÁLIDA` con `CAMBIOS DEL REVISOR` |
+| 30j | En una terminal, en la carpeta del proyecto: `node .factory/bin/agy-dev.mjs permisos` | Todo `OK`; ningún `FALTA` ni `PELIGRO`. `/auditar` incluye lo mismo |
 <!-- <<< when:agyrev:si -->
 
 <!-- <<< when:agy:si -->

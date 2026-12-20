@@ -20,6 +20,7 @@ Lo que la fábrica espera de un proyecto para trabajar bien. Lo usa `/auditar`: 
 - Si el proyecto ya usa otros nombres, proponer alias con los del contrato antes que renombrar: renombrar puede romper el CI o la costumbre del equipo.
 - Antes de proponer la guardia en un script, mirar si el CI lo ejecuta (`.github/workflows/`) en un contexto sin `.git` (por ejemplo, dentro de una imagen de Docker): ahí fallaría.
 - Si el proyecto no tiene base de datos, las filas `db:*` no aplican.
+- **Con agy, los nombres importan:** agy solo ejecuta lo que su configuración global permite, comparando palabra a palabra (`pnpm test` no cubre `pnpm test:all`). El instalador permite los scripts del contrato con su nombre exacto; un script con otro nombre queda denegado. Otra razón para el alias.
 
 ## 2. `opencode.jsonc` del proyecto
 
@@ -51,6 +52,7 @@ Lo que la fábrica espera de un proyecto para trabajar bien. Lo usa `/auditar`: 
 
 - Sin `TODO` ni `VERIFICAR` pendientes.
 - Cada comando del perfil existe en `package.json` (o se marca `no existe`).
+- Con agy: cada comando del perfil está permitido para agy (lo comprueba `node .factory/bin/agy-dev.mjs permisos`).
 - Rutas de riesgo, recursos compartidos (puertos fijos, bases de datos de test, carpetas de migraciones, contratos) y documentación que mantiene quien implementa: rellenos con lo que hay en el repo.
 
 ## 5. Repositorio
@@ -60,3 +62,17 @@ Lo que la fábrica espera de un proyecto para trabajar bien. Lo usa `/auditar`: 
 - Agentes en `.opencode/agents/` que no son de la fábrica: proponer quitarlos o moverlos a `.opencode/_legacy-agents/`.
 - Ramas protegidas en GitHub (rulesets sobre `main`/`develop`: sin borrado, sin force push, PR obligatoria): no se ve desde el repo; preguntar al dueño si están.
 - Plantillas de `.github/` (PR, issues) distintas de las de la fábrica: preguntar si se quitan o se dejan para personas.
+
+## 6. Agentes con agy (si `.factory/bin/agy-dev.mjs` existe)
+
+agy no obedece los permisos de opencode: solo lee su configuración global (`~/.gemini/antigravity-cli/settings.json`; en Windows `C:\Users\<usuario>\.gemini\antigravity-cli\settings.json`). En modo sin interfaz deniega todo lo que no esté permitido. `node .factory/bin/agy-dev.mjs permisos` compara esa configuración con el proyecto:
+
+- `trustedWorkspaces` incluye la carpeta del proyecto y `<nombre>.worktrees`. Sin esto, en un worktree agy no puede ni leer el encargo.
+- `permissions.allow` tiene `write_file(...)` para las dos carpetas.
+- Cada comando del perfil (`instalar`, `lint`, `typecheck`, `tests_dirigidos`, `suite_completa`, `e2e`, `migraciones_aplicar_local`) y `db:generate` está permitido.
+- Nada en `allow` deja pasar lo prohibido: `db:migrate`, `db:push`, `db:seed*`, `dev`, `git push`, `gh pr create`, despliegues, `printenv`. Una regla amplia como `command(pnpm)` lo permite todo: es `PELIGRO`.
+
+Arreglos:
+- Lo que falta del contrato y de las carpetas: `ai-factory-kit <ruta> --update` (solo añade, con copia de seguridad).
+- Un script con otro nombre: alias con el del contrato y `--update`. Una regla a mano solo si el dueño no quiere el alias.
+- La configuración es global y está fuera del repo: es tarea del dueño, nunca de un agente. Cada PC tiene la suya: en otra PC, repetir `--update`.
