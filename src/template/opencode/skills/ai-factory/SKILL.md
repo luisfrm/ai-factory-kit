@@ -31,6 +31,8 @@ Cada cosa tiene un dueño. Si te toca algo que no está en tu columna, no lo int
 | Editar código y commitear | su tarea | no | no | no | no (lo hace agy) | no |
 | Push y PR | su rama y su PR, cuando se le pide | solo la rama de entrega (unir) | no | PR de `una-pr` | con su script | no |
 | Issues y etiquetas | leer | no | leer | sí | leer | sí |
+| Comprobar servicios locales (`services.mjs`) | si falla un comando | sí, antes de verificar | no | sí, antes de lanzar, verificar y entregar | no | no |
+| Arrancar servicios de la máquina (Docker Desktop, motores…) | nunca | nunca | nunca | solo `services.mjs --start`, si el perfil lo permite | nunca | nunca |
 | Servidores de desarrollo, despliegues, `--remote`, migraciones contra bases compartidas, merges | nunca | nunca | nunca | nunca | nunca | nunca |
 
 ## Qué leer según tu rol

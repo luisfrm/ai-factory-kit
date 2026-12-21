@@ -89,6 +89,19 @@ const files = (t, n) => ({
 });
 const dirtyFiles = (ruta) => git(ruta, "status", "--porcelain").stdout.split(/\r?\n/).filter(Boolean).map((l) => l.slice(3).replace(/^"|"$/g, ""));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+const lastJson = (file) => {
+  try { return JSON.parse(fs.readFileSync(file, "utf8").trim().split(/\r?\n/).filter(Boolean).pop() || ""); } catch { return null; }
+};
+// Una ronda sigue en curso si su proceso vive, aún no hay respuesta y no ha pasado el tiempo máximo (+15 min).
+// Así un PID viejo que Windows reutiliza para otro proceso no bloquea run, wait ni estado.
+const timeoutMs = (v) => { const m = String(v).match(/^(\d+)\s*(s|m|h)?$/); if (!m) return 90 * 60000; return Number(m[1]) * ({ s: 1000, m: 60000, h: 3600000 }[m[2] || "m"]); };
+function running(p) {
+  if (!fs.existsSync(p.pid)) return false;
+  let info; try { info = JSON.parse(fs.readFileSync(p.pid, "utf8")); } catch { return false; }
+  if (lastJson(p.out)) return false;
+  if (Date.now() - Date.parse(info.inicio || 0) > timeoutMs(TIMEOUT) + 15 * 60000) return false;
+  return alive(info.pid);
+}
 
 function worktrees() {
   return git(ROOT, "worktree", "list", "--porcelain").stdout.split(/\r?\n/).filter((l) => l.startsWith("worktree ")).map((l) => norm(l.slice(9)));
@@ -203,9 +216,9 @@ async function run() {
   const meta = readMeta(t) || { tarea: t, ruta, modelo: opt.modelo || MODEL, rol: opt.rol === "revisor" ? "revisor" : "dev", conversation_id: null, rondas: [] };
   if (norm(meta.ruta) !== norm(ruta)) fail(`la tarea ${t} trabaja en ${meta.ruta}, no en ${ruta}.`);
   for (const r of meta.rondas) {
-    const p = files(t, r);
-    if (fs.existsSync(p.pid) && alive(JSON.parse(fs.readFileSync(p.pid, "utf8")).pid)) fail(`agy sigue trabajando en la ronda ${r} de la tarea ${t}. Usa wait.`);
+    if (running(files(t, r))) fail(`agy sigue trabajando en la ronda ${r} de la tarea ${t}. Usa wait.`);
   }
+  for (const f of Object.values(files(t, n))) if (fs.existsSync(f)) fs.rmSync(f); // restos de un intento anterior de esta ronda
   if (n > 1 && !meta.conversation_id) fail(`no tengo la conversación de agy de la tarea ${t}: la ronda 1 no terminó bien. Empieza de nuevo con --ronda 1.`);
 
   let prompt = fs.readFileSync(texto, "utf8");
@@ -252,9 +265,9 @@ async function wait() {
 async function waitFor(t, n, max) {
   const p = files(t, n);
   if (!fs.existsSync(p.pid)) fail(`no hay ninguna ronda ${n} lanzada para la tarea ${t}.`);
-  const { pid, inicio } = JSON.parse(fs.readFileSync(p.pid, "utf8"));
+  const { inicio } = JSON.parse(fs.readFileSync(p.pid, "utf8"));
   const t0 = Date.now();
-  while (alive(pid)) {
+  while (running(p)) {
     if (max && Date.now() - t0 >= max) {
       const min = Math.round((Date.now() - Date.parse(inicio)) / 60000);
       console.log(`EN_CURSO: agy lleva ${min} min con la tarea ${t} (ronda ${n}). Recoge el resultado más tarde con wait.`);
@@ -263,9 +276,7 @@ async function waitFor(t, n, max) {
     await sleep(5000);
   }
   await sleep(500);
-  const raw = fs.existsSync(p.out) ? fs.readFileSync(p.out, "utf8").trim() : "";
-  let res = null;
-  try { res = JSON.parse(raw.split(/\r?\n/).filter(Boolean).pop() || ""); } catch { res = null; }
+  const res = lastJson(p.out);
   if (!res) {
     const tail = fs.existsSync(p.log) ? fs.readFileSync(p.log, "utf8").trim().split(/\r?\n/).slice(-20).join("\n") : "";
     console.log(`FALLO: agy terminó sin respuesta.${tail ? `\nÚltimas líneas de su salida de errores:\n${tail}` : ""}`);
@@ -274,16 +285,22 @@ async function waitFor(t, n, max) {
   const meta = readMeta(t);
   if (meta && res.conversation_id) { meta.conversation_id = res.conversation_id; writeMeta(t, meta); }
   const dur = res.duration_seconds ? `${Math.round(res.duration_seconds / 60)} min` : "?";
+  const denied = [].concat(res.denied_actions || []);
+  const vacio = !(res.response || "").trim();
+  // agy puede devolver status SUCCESS con la respuesta vacía cuando le han denegado algo: eso es un FALLO.
+  if (denied.length && vacio) console.log(`FALLO: agy fue denegado y terminó sin respuesta (su status=${res.status} no cuenta).`);
   console.log(`TERMINADO: status=${res.status} · conversación=${res.conversation_id ?? "?"} · duración=${dur} · tokens=${res.usage?.total_tokens ?? "?"}`);
   if (res.error) console.log(`Error: ${typeof res.error === "string" ? res.error : JSON.stringify(res.error)}`);
-  const denied = [].concat(res.denied_actions || []).map((d) => (typeof d === "string" ? d : d.action || JSON.stringify(d)));
   if (denied.length) {
-    console.log(`DENEGADO por los permisos de agy: ${[...new Set(denied)].join(", ")}`);
-    if (denied.some((d) => /read_file|write_file/.test(d))) {
-      const meta = readMeta(t);
-      if (meta) console.log(`Arreglo: en ${SETTINGS}, dentro de "permissions": { "allow": [...] }, añade ${grantLine(grantFor(meta.ruta))} y vuelve a lanzar la ronda.`);
+    const txt = (d) => (typeof d === "string" ? d : JSON.stringify(d)).slice(0, 300);
+    console.log(`DENEGADO por los permisos de agy:\n${[...new Set(denied.map(txt))].map((d) => `  - ${d}`).join("\n")}`);
+    const archivos = denied.some((d) => /read_file|write_file/.test(txt(d)));
+    if (archivos && meta) console.log(`Arreglo (archivos): en ${SETTINGS}, dentro de "permissions": { "allow": [...] }, añade ${grantLine(grantFor(meta.ruta))} y vuelve a lanzar la ronda.`);
+    if (denied.some((d) => !/read_file|write_file/.test(txt(d)))) {
+      const cmd = res.conversation_id ? await askDenied(t, n, meta, res.conversation_id) : "";
+      console.log(`Comando denegado (según agy): ${cmd || "no lo he podido averiguar"}`);
+      console.log(`Arreglo (comandos): si es un comando que agy debe poder ejecutar (un script del proyecto), añade "command(<comando>)" a "permissions.allow" en ${SETTINGS} o usa el script del contrato (node .factory/bin/agy-dev.mjs permisos). Si es algo prohibido (arrancar servicios o aplicaciones, push, PRs, despliegues, secretos), no lo añadas: corrige el encargo.`);
     }
-    if (denied.some((d) => /command/.test(d))) console.log(`Para comandos: añade el command(...) que necesite a "allow" (ver .factory/agy-permisos.json).`);
   }
   console.log("--- RESPUESTA DE AGY ---");
   console.log((res.response || "").trim());
@@ -296,8 +313,22 @@ async function waitFor(t, n, max) {
       process.exit(1);
     }
   }
-  const vacio = !(res.response || "").trim();
   process.exit(res.status === "SUCCESS" && !(denied.length && vacio) ? 0 : 1);
+}
+
+// Tras una denegación de un comando, agy no dice cuál era (su log tampoco lo guarda). Se le pregunta en la
+// misma conversación, sin herramientas, y se espera como mucho 5 minutos. No cuenta como ronda.
+async function askDenied(t, n, meta, conversation) {
+  const out = path.join(STATE, `${t}-${n}-denegado.json`), log = path.join(STATE, `${t}-${n}-denegado.log`);
+  const args = ["-p", "Tu última acción fue denegada por los permisos y la ronda terminó. No ejecutes nada ni uses ninguna herramienta. Responde solo con una línea de texto: el comando exacto que intentaste ejecutar, ' · ' y para qué.",
+    "--output-format", "json", "--model", meta?.modelo || MODEL, "--print-timeout", "5m", "--conversation", conversation];
+  let pid;
+  try { pid = launchAgy(args, meta?.ruta || ROOT, out, log); } catch { return ""; }
+  const t0 = Date.now();
+  while (alive(pid) && !lastJson(out) && Date.now() - t0 < 6 * 60000) await sleep(3000);
+  await sleep(500);
+  const r = lastJson(out);
+  return ((r && !(r.denied_actions || []).length && r.response) || "").trim().split(/\r?\n/)[0].slice(0, 300);
 }
 
 // ---------- pr ----------
@@ -372,8 +403,7 @@ function estado() {
   console.log(`Tarea ${t} · carpeta ${meta.ruta} · modelo ${meta.modelo} · conversación ${meta.conversation_id ?? "(aún ninguna)"}`);
   for (const r of meta.rondas) {
     const p = files(t, r);
-    const pid = fs.existsSync(p.pid) ? JSON.parse(fs.readFileSync(p.pid, "utf8")).pid : null;
-    console.log(`  ronda ${r}: ${pid && alive(pid) ? "en curso" : fs.existsSync(p.out) && fs.statSync(p.out).size ? "terminada" : "sin respuesta"}`);
+    console.log(`  ronda ${r}: ${running(p) ? "en curso" : lastJson(p.out) ? "terminada" : "sin respuesta"}`);
   }
 }
 

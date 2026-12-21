@@ -202,7 +202,7 @@ Con `--yes`, lo que no indiques se toma de lo detectado. Si pasas solo algunas o
 │     └─ factory-versus/       comparar agentes e informe de rendimiento (solo con sus comandos)   (kit)
 ├─ .factory/
 │  ├─ README.md, DRILL.md      documentación del proyecto y simulacro                       (kit)
-│  ├─ bin/                     main-only (guardia), clean-task, metricas (+ agy-dev)       (kit)
+│  ├─ bin/                     main-only (guardia), clean-task, metricas, servicios (+ agy-dev)   (kit)
 │  ├─ kit.json                 versión y respuestas de la instalación                       (kit)
 │  ├─ agy-permisos.json        reglas de agy (solo con agy; referencia)                     (kit)
 │  ├─ profile.md               ramas, comandos, rutas de riesgo, recursos compartidos       (tuyo)
@@ -229,7 +229,7 @@ Al instalar o actualizar, cada línea lleva un símbolo:
 
 ## Después de instalar
 
-1. **`.factory/profile.md`:** rellena los `TODO` y `VERIFICAR` con los comandos reales de tu `package.json`, las rutas de riesgo y los recursos compartidos (puertos, bases de datos de test, carpetas de migraciones).
+1. **`.factory/profile.md`:** rellena los `TODO` y `VERIFICAR` con los comandos reales de tu `package.json`, las rutas de riesgo, los recursos compartidos (puertos, bases de datos de test, carpetas de migraciones) y los servicios locales que necesitan los tests (Docker…). `/auditar` te propone todo esto.
 2. **`AGENTS.md`:** encima del bloque de la fábrica van las reglas de tu proyecto. En un monorepo, pon un `AGENTS.md` por app o paquete con lo suyo: opencode lo carga solo cuando un agente lee un archivo de esa carpeta. La raíz, corta: índice e invariantes.
 3. **Scripts con guardia** en el `package.json` de la raíz (ver [contrato de scripts](#contrato-de-scripts)), y sus nombres en el perfil.
 4. **Abre opencode** en la raíz del proyecto y ejecuta:
@@ -274,6 +274,7 @@ Un archivo del proyecto con señales de complejidad y su peso (ruta de riesgo, e
 | Editar y commitear | su tarea | no | no | no | no (agy) | no |
 | Push y PR | su rama, cuando se le pide | solo la rama de entrega | no | PR de `una-pr` | con su script | no |
 | Issues y etiquetas | leer | no | leer | sí | leer | sí |
+| Arrancar servicios de la máquina (Docker Desktop…) | nunca | nunca | nunca | solo si el perfil lo permite | nunca | nunca |
 | Servidores de desarrollo, despliegues, `--remote`, merges | nunca | nunca | nunca | nunca | nunca | nunca |
 
 ### Contrato de scripts
@@ -297,6 +298,16 @@ Nombres comunes en el `package.json` de la raíz de todos tus proyectos, para qu
 - **Guardia** en los scripts pesados.
 - **Reglas de GitHub** como barrera final.
 - Un agente al que se le deniega algo no busca otra vía: lo dice en su informe.
+
+### Servicios locales
+Algunos tests necesitan algo arrancado en tu máquina: Docker, una base de datos instalada, un emulador. Se declaran en la sección "Servicios locales" del perfil, que rellena `/auditar`:
+```
+- service_docker: docker info   # lo necesitan: tests de integración de api-worker
+```
+- Los arrancas tú. Ningún agente arranca, para ni reinicia servicios o aplicaciones de la máquina (también bloqueado por permisos, para agy incluido).
+- El orquestador los comprueba con `node .factory/bin/services.mjs` antes de lanzar, verificar y entregar. Si uno no responde, no bloquea la tarea: te avisa, el dev no ejecuta lo que lo necesita y la PR lo pone en "No probado". Si lo arrancas antes de la verificación, se ejecuta lo que faltó.
+- Los scripts del proyecto que levantan contenedores de test sobre un servicio ya arrancado (p. ej. `pnpm --filter api test:db:up`) sí los ejecuta el dev.
+- Opcional, servicio a servicio: `service_<nombre>_start: <script del proyecto>` y `service_<nombre>_agent_start: yes` dejan que el orquestador lo arranque con `services.mjs --start <nombre>`. Por defecto, no.
 
 ### Memoria: Engram
 Engram guarda conocimiento que sirve para el futuro (la causa de un bug, una trampa del proyecto, una convención, decisiones tuyas), no el estado de las tareas. Las decisiones explícitas también quedan como comentario en el issue.
@@ -386,6 +397,8 @@ La fábrica está en el repositorio: quien lo clona ya la tiene. En cada PC hace
 | `Permission denied` con `cmd ; echo ; cat …` | opencode comprueba cada parte de un comando compuesto | El agente debe usar un comando por llamada y `read` para leer archivos |
 | `dev-agy` vuelve BLOCKED con `read_file … auto-denied` | La carpeta no es de confianza para agy (típico en worktrees) | `ai-factory-kit <ruta> --update` (añade `trustedWorkspaces`) y repite la prueba de agy |
 | agy no puede ejecutar `test:all`, `test:e2e` o `db:generate` (`denied_actions`) | Faltan en la lista `allow` de agy (antes de 0.6.1) o el script no usa el nombre del contrato | `node .factory/bin/agy-dev.mjs permisos` dice qué falta y cómo arreglarlo. Normalmente: `ai-factory-kit <ruta> --update`; si el script se llama distinto, crea el alias del contrato (`/auditar` te lo propone) y repite |
+| Un dev o agy intenta arrancar Docker (y agy acaba denegado) | Versión anterior, o el encargo o el AGENTS.md le dicen que lo arranque | Actualiza a 0.6.2; declara el servicio en el perfil (`/auditar`) y quita del AGENTS.md cualquier "arranca Docker si hace falta" |
+| agy termina con `status: SUCCESS` pero sin hacer nada | Le denegaron una acción | Desde 0.6.2 el puente lo marca como `FALLO`, dice qué comando era y cómo arreglarlo |
 | Se abren ventanas de PowerShell con agy | Versión antigua del puente | Actualiza el kit |
 | `--update` no instala los agentes de agy | `kit.json` tiene `"agy": "no"` | `ai-factory-kit <ruta> --update --agy si` |
 | Los devs no pueden abrir PRs contra `main` | `kit.json` tiene otra rama base | `--update --base main --prod main` |

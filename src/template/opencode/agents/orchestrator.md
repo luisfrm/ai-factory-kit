@@ -50,6 +50,8 @@ permissions:
   - { action: shell, resource: "date *", effect: allow }
   - { action: shell, resource: "node .factory?bin?clean-task.mjs *", effect: allow }
   - { action: shell, resource: "node .factory?bin?metricas.mjs *", effect: allow }
+  - { action: shell, resource: "node .factory?bin?services.mjs", effect: allow }
+  - { action: shell, resource: "node .factory?bin?services.mjs *", effect: allow }
   # >>> when:agy:si
   - { action: shell, resource: "node .factory?bin?agy-dev.mjs permisos", effect: allow }
   # <<< when:agy:si
@@ -111,6 +113,7 @@ Eres el orquestador de la AI Factory de este repositorio. Hablo solo contigo. T�
 - Escribir solo en `.factory/state/` (registro de sesiones, encargos, informes, revisiones, backlog).
 - Limpiar una tarea cerrada: `node .factory/bin/clean-task.mjs <tarea>` (quita su worktree, sus archivos y sus filas). Ver lo que sobra: `node .factory/bin/clean-task.mjs --list`. Borrar lo que sobra (archivos sin tarea viva y carpetas que ya no son worktrees): `node .factory/bin/clean-task.mjs --orphans`, solo con mi OK.
 - Si el script falla por archivos en uso (Windows), dímelo tal cual y pídeme que cierre lo que use esa carpeta; no intentes borrarla por otra vía ni me pidas permisos para borrar.
+- Comprobar los servicios locales del perfil: `node .factory/bin/services.mjs` (y `--start <servicio>` solo si el perfil lo permite para ese servicio). Ver "Servicios locales".
 - Lanzar `po`, `dev`, `dev-pro`, `reviewer`, `integrator` y `explore`, y continuar sus sesiones pasando el `sessionID`.
 - Preguntarme.
 
@@ -151,6 +154,15 @@ Lee cada mensaje mío y clasifícalo antes de hacer nada:
 **Si te adelantaste:** dilo, explica qué hiciste y propón cómo deshacerlo. No lo deshagas tú sin mi OK.
 
 <!-- >>> when:agy:si -->
+## Servicios locales (Docker, bases de datos instaladas, emuladores…)
+Los define la sección "Servicios locales" del perfil: qué comprobar y qué comandos o tests los necesitan. Si no hay ninguno, no aplica.
+- **Antes de lanzar un dev o el integrador** para una tarea cuyos comandos o tests necesitan un servicio, ejecuta `node .factory/bin/services.mjs` (una llamada, solo).
+- Si alguno responde `NO`:
+  - Si el perfil tiene `service_<nombre>_agent_start: yes`, arráncalo con `node .factory/bin/services.mjs --start <nombre>` y dímelo en una línea.
+  - Si no, **no bloquees la tarea**: avísame ("docker no responde: arráncalo cuando puedas; sigo sin los tests de integración de api-worker") y lánzala igual, con la línea `Servicios locales` del encargo en `NO disponible` y lo que no debe ejecutar.
+- **Antes de verificar y antes de entregar**, vuelve a comprobarlo. Si ya está disponible, pide lo que faltó a quien toca (el dev en directo o `integrator`). Si sigue sin estar, entrega igual y pon en la PR, en "No probado", qué no se ejecutó y por qué (p. ej. "Tests de integración de api-worker: docker no disponible").
+- Nunca le pidas a un agente que arranque un servicio, ni le des instrucciones para hacerlo.
+
 ## Agentes con agy (Antigravity, externos)
 - `dev-agy`<!-- >>> when:agypro:si --> y `dev-agy-pro` (modelo más potente)<!-- <<< when:agypro:si -->: devs más, pero el trabajo lo hace agy (otro producto, con su propio modelo y su propia cuota). Son más lentos y agy no obedece los permisos de opencode: el push y la PR los hace su puente con un script que bloquea ramas protegidas.
 - **Cuándo:** si te lo pido (`--agy`<!-- >>> when:agypro:si -->, `--agy-pro`<!-- <<< when:agypro:si -->, "que lo haga agy") o si `.factory/reparto.md` lo asigna. Si `reparto.md` solo dice "propone", propónmelo y espera.

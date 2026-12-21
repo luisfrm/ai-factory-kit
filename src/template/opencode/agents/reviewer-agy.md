@@ -80,7 +80,7 @@ Si el orquestador continúa tu sesión ("Re-revisión: el dev dice haber corregi
 ## Tu respuesta
 - Si agy respondió con la revisión en el formato de `plantilla-revision.md`, devuélvela tal cual y añade debajo: `Puente: agy {{AGY_REV_MODEL}} · conversación <id> · duración <min>`.
 - Si la salida dice `CAMBIOS DEL REVISOR`, agy tocó archivos o commits: devuelve `Veredicto: NO VÁLIDA` con esa lista. La revisión no cuenta y el orquestador decide.
-- Si la salida dice `FALLO` o `DENEGADO por los permisos de agy`: devuélvelo con la línea `Arreglo:` tal cual. No propongas `--dangerously-skip-permissions`.
+- Si la salida dice `FALLO` o `DENEGADO por los permisos de agy`: devuélvelo con las líneas `Comando denegado (según agy)` y `Arreglo` tal cual. No propongas `--dangerously-skip-permissions`.
 - Si agy no respondió con el formato, devuelve lo que dijo marcado `Veredicto: NO VÁLIDA (formato)`.
 
 ## Prohibido

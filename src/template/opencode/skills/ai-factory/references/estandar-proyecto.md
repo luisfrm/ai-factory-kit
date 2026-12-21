@@ -53,6 +53,7 @@ Lo que la fábrica espera de un proyecto para trabajar bien. Lo usa `/auditar`: 
 - Sin `TODO` ni `VERIFICAR` pendientes.
 - Cada comando del perfil existe en `package.json` (o se marca `no existe`).
 - Con agy: cada comando del perfil está permitido para agy (lo comprueba `node .factory/bin/agy-dev.mjs permisos`).
+- Servicios locales: si algún test o comando necesita un servicio de la máquina, la sección "Servicios locales" lo declara (ver sección 7).
 - Rutas de riesgo, recursos compartidos (puertos fijos, bases de datos de test, carpetas de migraciones, contratos) y documentación que mantiene quien implementa: rellenos con lo que hay en el repo.
 
 ## 5. Repositorio
@@ -76,3 +77,15 @@ Arreglos:
 - Lo que falta del contrato y de las carpetas: `ai-factory-kit <ruta> --update` (solo añade, con copia de seguridad).
 - Un script con otro nombre: alias con el del contrato y `--update`. Una regla a mano solo si el dueño no quiere el alias.
 - La configuración es global y está fuera del repo: es tarea del dueño, nunca de un agente. Cada PC tiene la suya: en otra PC, repetir `--update`.
+
+## 7. Servicios locales (sección "Servicios locales" del perfil)
+
+Servicios de la máquina que necesitan algunos tests o comandos: Docker o Podman, una base de datos instalada, Redis, emuladores (Firebase, Supabase, LocalStack…). Los arranca el dueño; el orquestador los comprueba con `node .factory/bin/services.mjs` antes de lanzar, verificar y entregar, y si no responden lo que los necesita no se ejecuta y queda en "No probado" de la PR.
+
+Dónde mirar: scripts del `package.json` (raíz y apps) que usan `docker`, `docker compose`, `podman`, `testcontainers`, `supabase start`, emuladores o `redis-server`; archivos `docker-compose*.yml` / `compose*.yml`; la configuración de los tests (setup global que conecta con una base de datos); el AGENTS.md y la documentación ("arranca Docker antes de…"); Engram (`mem_search "docker"`, "servicio").
+
+Por cada servicio, propuesta lista para copiar:
+- `- service_<nombre>: <comando que sale con 0 si está listo>   # lo necesitan: <comandos o tests>`. Ejemplos: `docker info`, `pg_isready -h localhost`, `redis-cli ping`. Un solo comando; si hace falta más, un script del proyecto.
+- Arranque (pregunta al dueño; por defecto no): `service_<nombre>_start` con un comando o script del proyecto que lo arranque (puede tener que distinguir Windows, macOS y Linux: mejor un script de Node del proyecto) y `service_<nombre>_agent_start: yes | no`. Con `sí`, el orquestador lo arranca sin preguntar cuando haga falta: solo para servicios que no molesta arrancar.
+- Los scripts que levantan contenedores o datos de test sobre un servicio ya arrancado (`test:db:up`) no son servicios: van en el perfil como comandos que el dev puede ejecutar, y en "Recursos compartidos" si usan un puerto o contenedor fijo (en modo paralelo, los ejecuta el integrador).
+- Si el AGENTS.md o la documentación dicen a los agentes que arranquen el servicio ("arranca Docker si hace falta"), proponer cambiarlo: lo arranca el dueño.

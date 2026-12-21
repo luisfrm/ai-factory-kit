@@ -52,6 +52,8 @@ La carpeta principal es un recurso único: solo la usa una sesión a la vez (dev
 
 ## 2. Preparar la rama y lanzar al dev
 
+**Servicios locales:** si los comandos o tests de la tarea necesitan un servicio del perfil, compruébalo antes con `node .factory/bin/services.mjs` y rellena la línea `Servicios locales` del encargo (detalle en tu agente, sección "Servicios locales"). Un servicio caído no bloquea la tarea: avisas al dueño y sigues sin lo que lo necesita.
+
 1. `git fetch origin`. Rama: `<tipo>/<tarea>-<slug>` (sin issue: `<tipo>/<tarea>`) (`feat`, `fix`, `chore`…). Base de la rama: `origin/<rama destino>` o la rama de la tarea de la que depende.
 2. **Directo:** comprueba que la carpeta principal está libre (`sesiones.md`) y limpia (`git status --porcelain` vacío); si no, pregunta al dueño. Luego `git switch -c <rama> <base>`.
    **Paralelo:** `git worktree add -b <rama> <dir_worktrees>/<tarea>-<slug> <base>`; comprueba con `git -C <ruta> branch --show-current`. `<dir_worktrees>` es el del perfil y está **fuera del proyecto**. Nunca crees un worktree dentro del proyecto (ni en `.factory/`): el IDE, vitest, eslint y la búsqueda lo verían como código. Si crearlo fuera falla o te pide un permiso que no tienes, para y dímelo; no pruebes otra ruta.
@@ -91,6 +93,7 @@ La carpeta principal es un recurso único: solo la usa una sesión a la vez (dev
 
 - **Directo:** el dev ya ejecutó suite, migraciones locales y e2e. Compruébalo en su informe; si faltan, continúa su sesión para que los ejecute.<!-- >>> when:agy:si --> Con `dev-agy`<!-- >>> when:agypro:si --> o `dev-agy-pro`<!-- <<< when:agypro:si -->, si el informe de agy no las trae o salieron bloqueadas, no se las pidas al puente (no ejecuta nada): lanza `integrator` en modo **verificar** con la rama, en la carpeta principal.<!-- <<< when:agy:si -->
 - **Nunca las ejecutas tú.**
+- **Servicios locales:** antes de verificar, vuelve a comprobarlos (`node .factory/bin/services.mjs`). Si ya responden y algo quedó `Sin ejecutar por servicios`, pídelo ahora a quien toca. Si siguen caídos, se entrega igual y va a "No probado" de la PR.
 - **Paralelo, entrega `por-tarea` o `sin-pr`:** con la carpeta principal libre, lanza `integrator` en modo **verificar** con la rama (o varias, que verifica una por una). Si es una tarea apilada, verifica la previa primero.
 - **Entrega `una-pr` (cualquier modo):** cuando todas las tareas de la entrega tengan `APTO`, lanza `integrator` en modo **unir** con la rama de entrega, la base y las ramas EN ORDEN (schema y contrato primero).
 - Resultado del integrador:
@@ -104,7 +107,7 @@ La carpeta principal es un recurso único: solo la usa una sesión a la vez (dev
 
 **`por-tarea`:** continúa la sesión del dev (mismo `sessionID`) con este mensaje:
 
-> Crea la PR. Base: `<rama destino o rama de la tarea previa>`. Título: `<tipo>(<ámbito>): <descripción> (#<issue>)`. Closes #<issue>. Refs: <…>. Depends on: <#PR previa o nada>. Revisión: <revisor(es), rondas y qué se corrigió>. Verificado: <lo que ejecutaste tú, el dev o el integrador, con resultados>. No probado: <…>. Riesgo: <Bajo|Medio|Alto y por qué>. Cómo revertir: <lo que sepas: migraciones, flags, datos>. Métricas (publícalas tal cual como comentario de la PR): <bloque de `references/metricas.md` relleno>.
+> Crea la PR. Base: `<rama destino o rama de la tarea previa>`. Título: `<tipo>(<ámbito>): <descripción> (#<issue>)`. Closes #<issue>. Refs: <…>. Depends on: <#PR previa o nada>. Revisión: <revisor(es), rondas y qué se corrigió>. Verificado: <lo que ejecutaste tú, el dev o el integrador, con resultados>. No probado: <… y lo que quedó sin ejecutar por servicios, con el motivo>. Riesgo: <Bajo|Medio|Alto y por qué>. Cómo revertir: <lo que sepas: migraciones, flags, datos>. Métricas (publícalas tal cual como comentario de la PR): <bloque de `references/metricas.md` relleno>.
 
 El dev crea la PR, publica el comentario de métricas, vigila el CI hasta que termina (y corrige si falla por su código) y devuelve la URL con el resultado del CI.
 

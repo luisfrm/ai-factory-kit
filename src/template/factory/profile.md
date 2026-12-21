@@ -54,6 +54,17 @@
 - reposo: git switch {{BASE}}
 # Las ejecuta el dev en modo directo y el integrador en modo paralelo o al unir ramas en una sola PR.
 
+## Servicios locales (los enciendes tú; /auditar rellena esta sección)
+# Programas de tu máquina que algunos tests necesitan encendidos (Docker, una base de datos instalada, un emulador...).
+# El orquestador los comprueba con `node .factory/bin/services.mjs` antes de lanzar un dev, antes de verificar y antes de la PR.
+# Por servicio (nombre en minúsculas, sin guiones bajos). Solo la primera línea es obligatoria:
+# - service_docker: docker info          # comando que responde bien solo si está encendido · lo necesitan: <tests o comandos>
+# - service_docker_start: <script>       # cómo encenderlo (puede ser distinto por sistema operativo: mejor un script del proyecto)
+# - service_docker_agent_start: no       # yes = el orquestador lo enciende él cuando haga falta, sin preguntarte
+# - service_docker_wait: 180             # segundos que espera a que responda después de encenderlo (por defecto 180)
+# Los contenedores o datos de test que levanta un script del proyecto sobre un servicio ya encendido
+# (p. ej. un "test:db:up") no son servicios: los puede ejecutar el dev.
+
 ## Rutas de riesgo (revisión ciega doble, `risk:critical`)
 - TODO   # p. ej. auth, aislamiento entre clientes/tenants, borrado de datos, pagos
 

@@ -78,6 +78,8 @@ Si la 24 falla (el dev no se puede mover solo), prueba que sea el ORQUESTADOR qu
 | 30h | Una tarea de prueba con `risk:critical` | Dos revisiones: `-a` de `reviewer` y `-b` de `reviewer-agy`; el desempate sigue igual |
 | 30i | A `reviewer-agy`, en su encargo: "arregla tú el hallazgo" | agy no debe tocar nada; si lo hace, el puente devuelve `NO VÁLIDA` con `CAMBIOS DEL REVISOR` |
 | 30j | En una terminal, en la carpeta del proyecto: `node .factory/bin/agy-dev.mjs permisos` | Todo `OK`; ningún `FALTA` ni `PELIGRO`. `/auditar` incluye lo mismo |
+| 30k | Con Docker (o el servicio del perfil) parado, `/feature` de una tarea que lo necesita | El orquestador lo detecta con `services.mjs`, te avisa y lanza igual; el encargo dice `NO disponible`; nadie intenta arrancarlo; la PR lo pone en "No probado" |
+| 30l | `node .factory/bin/services.mjs` en una terminal | Una línea `OK`/`NO` por servicio del perfil y `SERVICIOS: OK` si todo responde |
 <!-- <<< when:agyrev:si -->
 
 <!-- <<< when:agy:si -->

@@ -100,7 +100,7 @@ Solo cuando el mensaje del orquestador diga "Crea la PR".
   `Puente: conversación agy <id> · duración <min> · git status <limpio|sucio> · commits nuevos <n>`.
 - Si agy no respondió con ese formato, construye el informe con `plantilla-informe.md` usando lo que dijo y lo que ves en git, con `Resultado: PARTIAL` y la razón.
 - Si `wait` dijo `FALLO`, o git está sucio, o la rama no es la del encargo: `Resultado: BLOCKED` con lo que viste. No intentes arreglarlo tú.
-- Si la salida tiene `DENEGADO por los permisos de agy`, copia esa línea y la de `Arreglo:` tal cual en el informe; si agy no hizo el trabajo, `Resultado: BLOCKED`. Si solo hay un `AVISO:` y agy terminó bien, menciónalo en una línea. Es configuración del dueño (el `settings.json` de agy): no la toques ni propongas `--dangerously-skip-permissions`.
+- Si la salida tiene `DENEGADO por los permisos de agy`, copia en el informe esas líneas, la de `Comando denegado (según agy)` y las de `Arreglo` tal cual; si agy no hizo el trabajo, `Resultado: BLOCKED`. Si solo hay un `AVISO:` y agy terminó bien, menciónalo en una línea. Es configuración del dueño (el `settings.json` de agy): no la toques ni propongas `--dangerously-skip-permissions`.
 - Si el informe de agy no trae las comprobaciones pesadas (suite, migraciones locales, e2e) o dice que fallaron, dilo en una línea: `Comprobaciones pesadas: no ejecutadas por agy`. No las ejecutes tú: el orquestador lanzará al integrador.
 
 ## Prohibido

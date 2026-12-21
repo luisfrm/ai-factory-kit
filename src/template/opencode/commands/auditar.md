@@ -1,5 +1,5 @@
 ---
-description: AI Factory - revisa el proyecto contra el estándar de la fábrica (scripts, AGENTS.md, opencode.jsonc, perfil, repo, agy) y te propone los ajustes; no cambia nada sin tu OK
+description: AI Factory - revisa el proyecto contra el estándar de la fábrica (scripts, AGENTS.md, opencode.jsonc, perfil, servicios locales, repo, agy) y te propone los ajustes; no cambia nada sin tu OK
 agent: orchestrator
 ---
 Audita este proyecto contra el estándar de la AI Factory y propónme cómo ajustarlo. No cambies nada todavía.
@@ -10,6 +10,7 @@ Audita este proyecto contra el estándar de la AI Factory y propónme cómo ajus
    - Todos los `AGENTS.md` (raíz y carpetas): reglas que chocan con la fábrica, contenido que se queda viejo, duplicados, y lo que en la raíz es propio de una sola app o paquete.
    - `opencode.json`/`opencode.jsonc`: políticas, MCP (memoria) y si conviven los dos.
    - `.factory/profile.md`: `TODO`/`VERIFICAR` pendientes y comandos que no existen.
+   - Servicios locales (sección 7 del estándar): qué servicios de la máquina necesitan los tests o comandos (Docker, bases de datos, emuladores…), con qué comando se comprueba cada uno y qué lo necesita. Si la sección "Servicios locales" del perfil falta o está incompleta, propón las líneas exactas. Si ya tiene servicios, ejecuta tú `node .factory/bin/services.mjs` (una llamada) para comprobar que los comandos funcionan. Pregúntame si quiero que alguno lo pueda arrancar el orquestador (`_start` y `_agent_start`).
    - Repo: `.gitignore`, si `.factory/state` está versionado (`git ls-files .factory/state`), agentes que no son de la fábrica y plantillas de `.github/`.
    - Agentes con agy (solo si existe `.factory/bin/agy-dev.mjs`): ejecuta tú `node .factory/bin/agy-dev.mjs permisos`, solo, en una llamada. Comprueba la configuración global de agy contra este proyecto (confianza, escritura, los comandos del perfil y que nada prohibido esté permitido). Cada `FALTA` o `PELIGRO` es un hallazgo bloqueante, con su `Arreglo:` como propuesta. Cruza sus comandos con los scripts del `package.json`: si un script no usa el nombre del contrato, la propuesta es el alias del contrato (así agy lo tiene permitido con `--update`), no una regla suelta.
    Tú lee solo lo puntual (el perfil, un `package.json` corto) con `read`. En la terminal, un comando por llamada (p. ej. `git ls-files .factory/state` solo, sin `;`, `echo`, `ls` ni `cat`).
